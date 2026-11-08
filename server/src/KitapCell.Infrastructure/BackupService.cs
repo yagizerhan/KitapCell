@@ -206,6 +206,7 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
     private static string KindOf(string name)
     {
         var stem = Path.GetFileNameWithoutExtension(name);
+        if (stem.EndsWith("-pre-update", StringComparison.Ordinal)) return "pre-update";
         var dash = stem.LastIndexOf('-');
         return dash > 0 ? stem[(dash + 1)..] : "manual";
     }
