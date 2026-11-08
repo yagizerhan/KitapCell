@@ -15,6 +15,8 @@ import { Labels } from './pages/Labels'
 import { Reports } from './pages/Reports'
 import { Settings } from './pages/Settings'
 import { Account } from './pages/Account'
+import { MemberImport } from './pages/MemberImport'
+import { MemberCards } from './pages/MemberCards'
 
 const rootRoute = createRootRoute({ component: Outlet })
 
@@ -29,6 +31,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle', component: AddBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/odunc', component: Desk }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler', component: Members }),
+    createRoute({ getParentRoute: () => appRoute, path: '/uyeler/ice-aktar', component: MemberImport }),
     createRoute({ getParentRoute: () => appRoute, path: '/hesabim', component: Account }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),
@@ -36,6 +39,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   createRoute({ getParentRoute: () => rootRoute, path: '/oku/$fileId', component: Reader }),
   createRoute({ getParentRoute: () => rootRoute, path: '/etiket', component: Labels }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/kart', component: MemberCards }),
   createRoute({ getParentRoute: () => rootRoute, path: '/giris', component: Login }),
   createRoute({ getParentRoute: () => rootRoute, path: '/kurulum', component: Setup }),
 ])

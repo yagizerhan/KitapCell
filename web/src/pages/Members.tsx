@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { AlertCircle, KeyRound, Plus, Search, X } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { AlertCircle, KeyRound, Plus, Printer, Search, Upload, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { resetMemberPassword, useCreateMember, useMe, useMember, useMembers, useUpdateMember } from '../api/hooks'
 import type { MemberDetail, MemberFilter, MemberRow, UserStatus } from '../api/types'
@@ -43,9 +44,18 @@ export function Members() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <PageTitle sub={members.data ? `${members.data.total} üye` : ' '}>Üyeler</PageTitle>
           {canWrite && (
-            <Button variant="primary" onClick={() => { setCreating(true); setSelected(null) }}>
-              <Plus size={18} aria-hidden />Üye ekle
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <a href={`/kart?id=${(members.data?.items ?? []).map((m) => m.id).join(',')}`} target="_blank" rel="noopener"
+                className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-medium text-ink no-underline hover:bg-subtle">
+                <Printer size={16} aria-hidden />Kart yazdır
+              </a>
+              <Link to="/uyeler/ice-aktar" className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-medium text-ink no-underline hover:bg-subtle">
+                <Upload size={16} aria-hidden />CSV'den ekle
+              </Link>
+              <Button variant="primary" onClick={() => { setCreating(true); setSelected(null) }}>
+                <Plus size={18} aria-hidden />Üye ekle
+              </Button>
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">

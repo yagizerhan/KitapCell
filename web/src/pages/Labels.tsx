@@ -25,7 +25,7 @@ export function Barcode({ value, height = 44 }: { value: string; height?: number
     i += w - 1
   }
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-[13mm] w-full" role="img" aria-label={`Barkod ${value}`}>
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="mx-auto block h-[13mm] w-full" style={{ maxWidth: `${width * 0.4}mm` }} role="img" aria-label={`Barkod ${value}`}>
       <rect width={width} height={height} fill="#fff" />
       <g fill="#000">{rects}</g>
     </svg>

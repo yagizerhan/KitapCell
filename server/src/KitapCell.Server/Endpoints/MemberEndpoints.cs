@@ -13,6 +13,11 @@ public sealed record MemberDetail(
     UserStatus Status, bool MustChangePassword, IReadOnlyList<string> ExtraPermissions, IReadOnlyList<string> Permissions,
     int? MaxActiveLoansOverride, DateTimeOffset CreatedAt, DateTimeOffset? LastLoginAt, BorrowerSummary Circulation);
 
+public sealed record ImportMembers(IReadOnlyList<NewMember> Members);
+
+public sealed record ImportResult(int Row, string? DisplayName, string? MemberNo, string? ClassName, int? Id,
+    string? TemporaryPassword, string? Error);
+
 public static class MemberEndpoints
 {
     public static void MapMemberEndpoints(this RouteGroupBuilder api)
@@ -63,6 +68,31 @@ public static class MemberEndpoints
             catch (MemberException ex) { return Invalid(ex); }
         }).RequireAuthorization(Permissions.MembersWrite)
             .Audited("member.update", details: a => System.Text.Json.JsonSerializer.Serialize(a.OfType<KitapCell.Application.Members.MemberUpdate>().FirstOrDefault()));
+
+        // Toplu ekleme (CSV'yi tarayıcı ayrıştırır, satırları gönderir). Her satır ayrı denenir;
+        // hatalı satır diğerlerini engellemez. Geçici şifreler yalnızca bu cevapta bir kez döner.
+        g.MapPost("/import", async (ImportMembers body, ClaimsPrincipal actor, MemberService members, CancellationToken ct) =>
+        {
+            if (body.Members is null || body.Members.Count == 0) return Results.Problem(title: "Satır yok.", statusCode: 400);
+            if (body.Members.Count > 2000) return Results.Problem(title: "Tek seferde en fazla 2000 üye eklenebilir.", statusCode: 400);
+            var results = new List<ImportResult>();
+            var row = 0;
+            foreach (var m in body.Members)
+            {
+                row++;
+                try
+                {
+                    var created = await members.CreateAsync(m, actor.IsInRole(Roles.Admin), ct);
+                    results.Add(new ImportResult(row, m.DisplayName, m.MemberNo, m.ClassName, created.Id, created.TemporaryPassword, null));
+                }
+                catch (MemberException ex)
+                {
+                    results.Add(new ImportResult(row, m.DisplayName, m.MemberNo, m.ClassName, null, null, ex.Message));
+                }
+            }
+            return Results.Ok(results);
+        }).RequireAuthorization(Permissions.MembersWrite)
+            .Audited("member.import", details: a => a.OfType<ImportMembers>().FirstOrDefault()?.Members?.Count.ToString());
 
         g.MapPost("/{id:int}/reset-password", async (int id, MemberService members, CancellationToken ct) =>
         {
