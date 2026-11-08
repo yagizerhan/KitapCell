@@ -1,0 +1,167 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+
+namespace KitapCell.Tests;
+
+/// <summary>
+/// Uçtan uca API testleri: gerçek sunucu (bellekte), geçici veri klasörü.
+/// Kurulum → giriş → yetki → CSRF → güvenlik başlıkları → OPDS.
+/// </summary>
+public sealed class ApiTests : IClassFixture<ApiTests.App>
+{
+    public sealed class App : WebApplicationFactory<Program>
+    {
+        public string DataDir { get; } = Path.Combine(Path.GetTempPath(), "kc-api-" + Guid.NewGuid().ToString("N"));
+
+        public App() => Environment.SetEnvironmentVariable("KitapCell__DataDir", DataDir);
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Testing");
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(DataDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private const string AdminEmail = "yonetici@kitapcell.test";
+    private const string AdminPassword = "Test-Sifre-12345";
+    private readonly App _app;
+
+    public ApiTests(App app) => _app = app;
+
+    private HttpClient Client(bool csrf = true)
+    {
+        var c = _app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        if (csrf) c.DefaultRequestHeaders.Add("X-KitapCell", "1");
+        return c;
+    }
+
+    private async Task<HttpClient> AdminAsync()
+    {
+        var c = Client();
+        var status = await c.GetFromJsonAsync<SetupStatusDto>("/api/v1/setup/status");
+        if (status is { IsConfigured: false })
+        {
+            var setup = await c.PostAsJsonAsync("/api/v1/setup", new
+            {
+                profile = "institution", libraryName = "Test Kütüphanesi", adminName = "Test Yönetici",
+                adminEmail = AdminEmail, adminPassword = AdminPassword
+            });
+            Assert.True(setup.IsSuccessStatusCode, await setup.Content.ReadAsStringAsync());
+        }
+        var login = await c.PostAsJsonAsync("/api/v1/auth/login", new { login = AdminEmail, password = AdminPassword });
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        return c;
+    }
+
+    private sealed record SetupStatusDto(bool IsConfigured);
+    private sealed record CreatedMemberDto(int Id, int BorrowerId, string TemporaryPassword);
+
+    [Fact]
+    public async Task Health_is_public_and_api_requires_login()
+    {
+        var c = Client();
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/health")).StatusCode);
+        await AdminAsync(); // kurulum yapılmış olsun
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client().GetAsync("/api/v1/works")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Changing_requests_without_csrf_header_are_rejected()
+    {
+        var c = Client(csrf: false);
+        var res = await c.PostAsJsonAsync("/api/v1/auth/login", new { login = AdminEmail, password = AdminPassword });
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Responses_carry_security_headers()
+    {
+        var res = await Client().GetAsync("/api/v1/setup/status");
+        Assert.Contains("default-src 'self'", res.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.Equal("nosniff", res.Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [Fact]
+    public async Task Setup_cannot_run_twice()
+    {
+        await AdminAsync();
+        var again = await Client().PostAsJsonAsync("/api/v1/setup", new
+        {
+            profile = "personal", libraryName = "Ele geçirme", adminName = "Saldırgan", adminEmail = "x@x.test", adminPassword = "12345678x"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Member_cannot_reach_admin_endpoints_and_must_change_temporary_password()
+    {
+        var admin = await AdminAsync();
+        var no = "T" + Random.Shared.Next(100000, 999999);
+        var created = await admin.PostAsJsonAsync("/api/v1/members", new { displayName = "Deneme Üye", memberNo = no, role = "member" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var temp = (await created.Content.ReadFromJsonAsync<CreatedMemberDto>())!.TemporaryPassword;
+
+        var member = Client();
+        Assert.Equal(HttpStatusCode.NoContent, (await member.PostAsJsonAsync("/api/v1/auth/login", new { login = no, password = temp })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/backups")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync("/api/v1/works/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/v1/works")).StatusCode);
+
+        // Geçici şifre OPDS'te kabul edilmez (önce değiştirilmeli).
+        var opds = Client(csrf: false);
+        opds.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{no}:{temp}")));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await opds.GetAsync("/opds")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Opds_asks_for_basic_auth_and_accepts_valid_credentials()
+    {
+        await AdminAsync();
+        var anon = await Client(csrf: false).GetAsync("/opds");
+        Assert.Equal(HttpStatusCode.Unauthorized, anon.StatusCode);
+        Assert.StartsWith("Basic", anon.Headers.WwwAuthenticate.ToString());
+
+        var c = Client(csrf: false);
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"{AdminEmail}:{AdminPassword}")));
+        var feed = await c.GetAsync("/opds");
+        Assert.Equal(HttpStatusCode.OK, feed.StatusCode);
+        Assert.Contains("opds-catalog", feed.Content.Headers.ContentType!.ToString());
+        Assert.Contains("Test Kütüphanesi", await feed.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Fresh_install_has_default_categories_and_book_can_be_added_and_deleted()
+    {
+        var admin = await AdminAsync();
+        var cats = await admin.GetFromJsonAsync<List<CategoryRow>>("/api/v1/categories");
+        Assert.True(cats!.Count >= 5);
+        var add = await admin.PostAsJsonAsync("/api/v1/works", new
+        {
+            title = "Test Kitabı", subtitle = (string?)null, authors = new[] { "Test Yazar" }, categoryId = cats[0].Id,
+            description = (string?)null, language = "tr", firstPublishedYear = 2020, isbn = (string?)null, publisher = (string?)null,
+            publishedYear = 2020, pageCount = 100, copies = 1, location = "A-1", source = "manual", coverUrl = (string?)null
+        });
+        Assert.Equal(HttpStatusCode.Created, add.StatusCode);
+        var workId = (await add.Content.ReadFromJsonAsync<CreatedBook>())!.WorkId;
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/works/{workId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/v1/works/{workId}")).StatusCode);
+
+        // Silme denetim günlüğüne yazıldı.
+        var audit = await admin.GetStringAsync("/api/v1/audit?action=catalog.work.delete");
+        Assert.Contains("catalog.work.delete", audit);
+    }
+
+    private sealed record CategoryRow(int Id, string Name);
+    private sealed record CreatedBook(int WorkId);
+}
