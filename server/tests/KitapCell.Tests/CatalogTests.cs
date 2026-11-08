@@ -88,6 +88,83 @@ public sealed class CatalogServiceTests : IDisposable
         Assert.Contains("categoryId", ex.Errors.Keys);
     }
 
+    [Fact]
+    public async Task Updates_work_authors_and_search_text()
+    {
+        var created = await _sut.CreateAsync(Book("Aylak Adam", "9780306406157", 1, "Yusuf Atılgan"));
+        await _sut.UpdateAsync(created.WorkId, new WorkUpdate("Anayurt Oteli", null, ["Yusuf Atılgan", "Başka Yazar"],
+            _categoryId, "Açıklama", "tr", 1973, created.EditionId, null, "YKY", 2001, 120));
+
+        var work = await _db.Works.Include(w => w.Authors).Include(w => w.Editions).SingleAsync();
+        Assert.Equal("Anayurt Oteli", work.Title);
+        Assert.Equal(2, work.Authors.Count);
+        Assert.Contains("baska yazar", work.SearchText);
+        Assert.Null(work.Editions[0].Isbn13);
+        Assert.Equal("YKY", work.Editions[0].Publisher);
+    }
+
+    [Fact]
+    public async Task Update_rejects_isbn_used_by_another_edition()
+    {
+        var a = await _sut.CreateAsync(Book("A", "9780306406157", 1, "X"));
+        var b = await _sut.CreateAsync(Book("B", null, 1, "X"));
+        var ex = await Assert.ThrowsAsync<CatalogValidationException>(() => _sut.UpdateAsync(b.WorkId,
+            new WorkUpdate("B", null, ["X"], _categoryId, null, "tr", null, b.EditionId, "9780306406157", null, null, null)));
+        Assert.True(ex.Errors.ContainsKey("isbn"));
+        Assert.NotEqual(a.WorkId, b.WorkId);
+    }
+
+    [Fact]
+    public async Task Deletes_work_without_loan_history()
+    {
+        var created = await _sut.CreateAsync(Book("Silinecek", null, 2, "X"));
+        await _sut.DeleteAsync(created.WorkId);
+        Assert.False(await _db.Works.AnyAsync());
+        Assert.False(await _db.Copies.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Refuses_to_delete_work_with_loan_history_and_withdraws_copy_instead()
+    {
+        var created = await _sut.CreateAsync(Book("Geçmişli", null, 1, "X"));
+        var copy = await _db.Copies.SingleAsync();
+        var borrower = new Borrower { DisplayName = "Ayşe" };
+        _db.Borrowers.Add(borrower);
+        await _db.SaveChangesAsync();
+        _db.Loans.Add(new Loan { CopyId = copy.Id, BorrowerId = borrower.Id, LoanedAt = DateTimeOffset.UtcNow.AddDays(-3),
+            DueAt = DateTimeOffset.UtcNow.AddDays(10), ReturnedAt = DateTimeOffset.UtcNow });
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<CatalogConflictException>(() => _sut.DeleteAsync(created.WorkId));
+        Assert.False(await _sut.DeleteCopyAsync(copy.Id));
+        Assert.Equal(CopyStatus.Withdrawn, (await _db.Copies.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Copy_on_loan_cannot_change_status()
+    {
+        await _sut.CreateAsync(Book("Ödünçte", null, 1, "X"));
+        var copy = await _db.Copies.SingleAsync();
+        copy.Status = CopyStatus.OnLoan;
+        var borrower = new Borrower { DisplayName = "Ali" };
+        _db.Borrowers.Add(borrower);
+        await _db.SaveChangesAsync();
+        _db.Loans.Add(new Loan { CopyId = copy.Id, BorrowerId = borrower.Id, LoanedAt = DateTimeOffset.UtcNow, DueAt = DateTimeOffset.UtcNow.AddDays(14) });
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<CatalogConflictException>(() => _sut.UpdateCopyAsync(copy.Id, new CopyUpdate("B-1", CopyStatus.Lost, null)));
+        await _sut.UpdateCopyAsync(copy.Id, new CopyUpdate("B-1", CopyStatus.OnLoan, "Sırtı yıpranmış"));
+        Assert.Equal("B-1", (await _db.Copies.SingleAsync()).Location);
+    }
+
+    [Fact]
+    public async Task Adds_copies_with_next_barcodes()
+    {
+        var created = await _sut.CreateAsync(Book("Kopya", null, 1, "X"));
+        var codes = await _sut.AddCopiesAsync(created.EditionId, 2, "C-3");
+        Assert.Equal(["KC-00002", "KC-00003"], codes);
+    }
+
     public void Dispose()
     {
         _db.Dispose();

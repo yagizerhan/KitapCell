@@ -59,6 +59,7 @@ export interface CopyDto {
   dueAt: string | null
   overdue: boolean
   borrower: string | null
+  note: string | null
 }
 
 export interface EditionDto {
@@ -84,6 +85,7 @@ export interface WorkDetail {
   ratingAvg: number
   ratingCount: number
   editions: EditionDto[]
+  categoryId: number
 }
 
 export interface CategoryDto {
@@ -277,4 +279,79 @@ export interface ReadingItem {
   hasCover: boolean
   percent: number
   updatedAt: string
+}
+
+// ── Katalog düzenleme ───────────────────────────────────────────────────────
+
+export interface WorkUpdate {
+  title: string
+  subtitle: string | null
+  authors: string[]
+  categoryId: number
+  description: string | null
+  language: string
+  firstPublishedYear: number | null
+  editionId: number
+  isbn: string | null
+  publisher: string | null
+  publishedYear: number | null
+  pageCount: number | null
+}
+
+export interface CopyUpdate {
+  location: string | null
+  status: CopyStatus
+  note: string | null
+}
+
+// ── Ayarlar ─────────────────────────────────────────────────────────────────
+
+export type GuestAccess = 'none' | 'catalog' | 'read'
+
+export interface LoanPolicy {
+  loanDays: number
+  maxActiveLoans: number
+  blockWhenOverdue: boolean
+  finePerDay: number
+  graceDays: number
+  onTimeReputation: number
+  lateReputation: number
+  baseReputation: number
+  minReputation: number
+  maxReputation: number
+  maxRenewals: number
+  holdDays: number
+}
+
+export interface LibrarySettings {
+  libraryName: string
+  profile: LibraryProfile
+  guestAccess: GuestAccess
+  loanPolicy: LoanPolicy
+}
+
+// ── Raporlar ────────────────────────────────────────────────────────────────
+
+export interface OverviewReport {
+  days: number
+  totals: { works: number; copies: number; members: number; digitalFiles: number; onLoan: number; overdue: number; outstandingFines: number }
+  byDay: { date: string; loans: number; returns: number }[]
+  topWorks: { workId: number; title: string; count: number }[]
+  topBorrowers: { borrowerId: number; name: string; className: string | null; count: number }[]
+  byCategory: { name: string; works: number; loans: number }[]
+}
+
+export interface OverdueRow {
+  loanId: number
+  barcode: string
+  workId: number
+  title: string
+  borrowerId: number
+  borrower: string
+  memberNo: string | null
+  className: string | null
+  email: string | null
+  loanedAt: string
+  dueAt: string
+  daysLate: number
 }

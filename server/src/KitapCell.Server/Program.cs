@@ -23,6 +23,8 @@ builder.Host.UseWindowsService(o => o.ServiceName = "KitapCell");
 var options = builder.Configuration.GetSection(KitapCellOptions.Section).Get<KitapCellOptions>() ?? new();
 var dataDir = new DataDirectory(options.DataDir ?? DataDirectory.DefaultRoot(WindowsServiceHelpers.IsWindowsService()));
 var dataLock = DataDirectoryLock.Acquire(dataDir);
+// Bekleyen geri yükleme varsa veritabanı açılmadan önce yerine konur.
+var restored = BackupService.ApplyPendingRestore(dataDir);
 
 builder.Services.AddKitapCellInfrastructure(dataDir);
 
@@ -115,12 +117,16 @@ api.MapCirculationEndpoints();
 api.MapMemberEndpoints();
 api.MapReadingEndpoints();
 api.MapReportEndpoints();
+api.MapCatalogAdminEndpoints();
+api.MapSettingsEndpoints();
+api.MapBackupEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Logger.LogInformation("KitapCell veri klasörü: {DataDir}", dataDir.Root);
+if (restored) app.Logger.LogWarning("Yedek geri yüklendi; önceki veriler backups/before-restore-* klasöründe.");
 app.Run();
 
 public partial class Program;

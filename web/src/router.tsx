@@ -10,15 +10,10 @@ import { Login } from './pages/Login'
 import { Setup } from './pages/Setup'
 import { Today } from './pages/Today'
 import { Reader } from './pages/Reader'
-
-function Soon({ title }: { title: string }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h1 className="m-0 text-[28px] font-bold">{title}</h1>
-      <p className="m-0 text-muted">Bu ekran henüz yapılmadı; tasarımı tuvalde hazır.</p>
-    </div>
-  )
-}
+import { EditBook } from './pages/EditBook'
+import { Labels } from './pages/Labels'
+import { Reports } from './pages/Reports'
+import { Settings } from './pages/Settings'
 
 const rootRoute = createRootRoute({ component: Outlet })
 
@@ -29,14 +24,16 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Today }),
     createRoute({ getParentRoute: () => appRoute, path: '/katalog', component: Catalog }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id', component: BookDetail }),
+    createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id/duzenle', component: EditBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle', component: AddBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/odunc', component: Desk }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler', component: Members }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
-    createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: () => <Soon title="Raporlar" /> }),
-    createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: () => <Soon title="Ayarlar" /> }),
+    createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),
+    createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: Settings }),
   ]),
   createRoute({ getParentRoute: () => rootRoute, path: '/oku/$fileId', component: Reader }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/etiket', component: Labels }),
   createRoute({ getParentRoute: () => rootRoute, path: '/giris', component: Login }),
   createRoute({ getParentRoute: () => rootRoute, path: '/kurulum', component: Setup }),
 ])

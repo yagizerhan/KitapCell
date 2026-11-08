@@ -22,6 +22,25 @@ public sealed record NewBook(
 
 public sealed record CreateBookResult(int WorkId, int EditionId, IReadOnlyList<string> Barcodes, bool AddedToExisting);
 
+public sealed record WorkUpdate(
+    string Title,
+    string? Subtitle,
+    IReadOnlyList<string> Authors,
+    int CategoryId,
+    string? Description,
+    string Language,
+    int? FirstPublishedYear,
+    int EditionId,
+    string? Isbn,
+    string? Publisher,
+    int? PublishedYear,
+    int? PageCount);
+
+public sealed record CopyUpdate(string? Location, CopyStatus Status, string? Note);
+
+/// <summary>İş kuralına takılan istek (ör. ödünçteki kopyayı silmek). Uç noktada 409 olur.</summary>
+public sealed class CatalogConflictException(string message) : Exception(message);
+
 public sealed class CatalogValidationException(IReadOnlyDictionary<string, string[]> errors)
     : Exception("Kitap bilgileri geçersiz.")
 {
@@ -103,6 +122,126 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
         }
 
         return new CreateBookResult(work.Id, edition.Id, barcodes, AddedToExisting: false);
+    }
+
+    /// <summary>Eser ve bir baskısının bilgilerini günceller; yazar listesi baştan kurulur.</summary>
+    public async Task UpdateAsync(int workId, WorkUpdate input, CancellationToken ct = default)
+    {
+        var work = await db.Works
+            .Include(w => w.Authors).ThenInclude(a => a.Author)
+            .Include(w => w.Editions)
+            .FirstOrDefaultAsync(w => w.Id == workId, ct)
+            ?? throw new KeyNotFoundException();
+
+        var errors = new Dictionary<string, string[]>();
+        var isbn = Isbn.Normalize(input.Isbn);
+        if (!string.IsNullOrWhiteSpace(input.Isbn) && isbn is null) errors["isbn"] = ["ISBN geçersiz."];
+        if (string.IsNullOrWhiteSpace(input.Title)) errors["title"] = ["Kitap adı gerekli."];
+        if (!await db.Categories.AnyAsync(c => c.Id == input.CategoryId, ct)) errors["categoryId"] = ["Kategori bulunamadı."];
+        var edition = work.Editions.FirstOrDefault(e => e.Id == input.EditionId);
+        if (edition is null) errors["editionId"] = ["Baskı bu esere ait değil."];
+        if (isbn is not null && await db.Editions.AnyAsync(e => e.Isbn13 == isbn && e.Id != input.EditionId, ct))
+            errors["isbn"] = ["Bu ISBN başka bir baskıda kayıtlı."];
+        if (errors.Count > 0) throw new CatalogValidationException(errors);
+
+        work.Title = input.Title.Trim();
+        work.Subtitle = Clean(input.Subtitle);
+        work.CategoryId = input.CategoryId;
+        work.Description = Clean(input.Description);
+        work.Language = string.IsNullOrWhiteSpace(input.Language) ? "tr" : input.Language.Trim();
+        work.FirstPublishedYear = input.FirstPublishedYear;
+        work.UpdatedAt = clock.GetUtcNow();
+
+        var names = input.Authors.Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().ToList();
+        work.Authors.Clear();
+        var position = 0;
+        foreach (var name in names)
+        {
+            var author = await db.Authors.FirstOrDefaultAsync(a => a.Name == name, ct)
+                         ?? db.Authors.Local.FirstOrDefault(a => a.Name == name)
+                         ?? new Author { Name = name, SortName = SortNameOf(name) };
+            work.Authors.Add(new WorkAuthor { Author = author, Role = AuthorRole.Author, Position = position++ });
+        }
+        work.RefreshSearchText();
+
+        edition!.Isbn13 = isbn;
+        edition.Publisher = Clean(input.Publisher);
+        edition.PublishedYear = input.PublishedYear;
+        edition.PageCount = input.PageCount;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Eseri bütün baskı, kopya ve dosyalarıyla siler. Ödünçte kopyası varsa reddedilir;
+    /// geçmiş ödünç kaydı olan eser silinmez, kopyaları "kayıttan düşüldü" yapılmalıdır.
+    /// Silinen dijital dosyaların göreli yolları döner (diskten silmek çağıranın işi).
+    /// </summary>
+    public async Task<IReadOnlyList<(string Path, string Sha256)>> DeleteAsync(int workId, CancellationToken ct = default)
+    {
+        var work = await db.Works
+            .Include(w => w.Editions).ThenInclude(e => e.Copies)
+            .Include(w => w.Editions).ThenInclude(e => e.Files)
+            .FirstOrDefaultAsync(w => w.Id == workId, ct)
+            ?? throw new KeyNotFoundException();
+
+        var copyIds = work.Editions.SelectMany(e => e.Copies).Select(c => c.Id).ToList();
+        if (await db.Loans.AnyAsync(l => copyIds.Contains(l.CopyId) && l.ReturnedAt == null, ct))
+            throw new CatalogConflictException("Ödünçteki kopyası olan kitap silinemez.");
+        if (await db.Loans.AnyAsync(l => copyIds.Contains(l.CopyId), ct))
+            throw new CatalogConflictException("Bu kitabın ödünç geçmişi var; silmek yerine kopyalarını kayıttan düşün.");
+
+        var files = work.Editions.SelectMany(e => e.Files).ToList();
+        var fileIds = files.Select(f => f.Id).ToList();
+        db.ReadingProgress.RemoveRange(db.ReadingProgress.Where(p => fileIds.Contains(p.DigitalFileId)));
+        db.Copies.RemoveRange(work.Editions.SelectMany(e => e.Copies));
+        db.DigitalFiles.RemoveRange(files);
+        db.Editions.RemoveRange(work.Editions);
+        db.Works.Remove(work);
+        await db.SaveChangesAsync(ct);
+        return files.Select(f => (f.RelativePath, f.Sha256)).ToList();
+    }
+
+    public async Task<IReadOnlyList<string>> AddCopiesAsync(int editionId, int count, string? location, CancellationToken ct = default)
+    {
+        if (count is < 1 or > 200) throw new CatalogValidationException(new Dictionary<string, string[]> { ["count"] = ["Kopya sayısı 1–200 arasında olmalı."] });
+        var edition = await db.Editions.FirstOrDefaultAsync(e => e.Id == editionId, ct) ?? throw new KeyNotFoundException();
+        var codes = await AddCopiesAsync(edition, count, location, clock.GetUtcNow(), ct);
+        await db.SaveChangesAsync(ct);
+        return codes;
+    }
+
+    /// <summary>Raf, not ve durum. Ödünçteki kopyanın durumu buradan değiştirilemez (iade masadan yapılır).</summary>
+    public async Task UpdateCopyAsync(int copyId, CopyUpdate input, CancellationToken ct = default)
+    {
+        var copy = await db.Copies.FirstOrDefaultAsync(c => c.Id == copyId, ct) ?? throw new KeyNotFoundException();
+        var onLoan = await db.Loans.AnyAsync(l => l.CopyId == copyId && l.ReturnedAt == null, ct);
+        if (input.Status != copy.Status)
+        {
+            if (onLoan) throw new CatalogConflictException("Ödünçteki kopyanın durumu değiştirilemez; önce iade alın.");
+            if (input.Status is CopyStatus.OnLoan or CopyStatus.OnHold)
+                throw new CatalogConflictException("Bu durum ödünç ve ayırtma işlemleriyle verilir.");
+        }
+        copy.Status = input.Status;
+        copy.Location = Clean(input.Location);
+        copy.Note = Clean(input.Note);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Hiç ödünç verilmemiş kopya silinir; geçmişi olan kopya silinmez, kayıttan düşülür.</summary>
+    public async Task<bool> DeleteCopyAsync(int copyId, CancellationToken ct = default)
+    {
+        var copy = await db.Copies.FirstOrDefaultAsync(c => c.Id == copyId, ct) ?? throw new KeyNotFoundException();
+        if (await db.Loans.AnyAsync(l => l.CopyId == copyId && l.ReturnedAt == null, ct))
+            throw new CatalogConflictException("Ödünçteki kopya silinemez.");
+        if (await db.Loans.AnyAsync(l => l.CopyId == copyId, ct))
+        {
+            copy.Status = CopyStatus.Withdrawn;
+            await db.SaveChangesAsync(ct);
+            return false;
+        }
+        db.Copies.Remove(copy);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private async Task<List<string>> AddCopiesAsync(Edition edition, int count, string? location, DateTimeOffset now, CancellationToken ct)

@@ -18,7 +18,7 @@ public sealed record WorkListItem(
 public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
 public sealed record CopyDto(int Id, string Barcode, string? Location, CopyStatus Status,
-    DateTimeOffset? DueAt, bool Overdue, string? Borrower);
+    DateTimeOffset? DueAt, bool Overdue, string? Borrower, string? Note);
 
 public sealed record EditionDto(int Id, string? Isbn13, string? Publisher, int? PublishedYear, int? PageCount, bool HasCover,
     IReadOnlyList<CopyDto> Copies, IReadOnlyList<FileDto> Files);
@@ -27,7 +27,7 @@ public sealed record FileDto(int Id, FileFormat Format, long SizeBytes);
 
 public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnlyList<string> Authors,
     string Category, string? Description, string Language, int? Year, double RatingAvg, int RatingCount,
-    IReadOnlyList<EditionDto> Editions);
+    IReadOnlyList<EditionDto> Editions, int CategoryId);
 
 public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
 
@@ -129,9 +129,10 @@ public static class CatalogEndpoints
                     {
                         openLoans.TryGetValue(c.Id, out var loan);
                         return new CopyDto(c.Id, c.Barcode, c.Location, c.Status, loan?.DueAt,
-                            loan?.IsOverdue(now) ?? false, showBorrower ? loan?.Borrower?.DisplayName : null);
+                            loan?.IsOverdue(now) ?? false, showBorrower ? loan?.Borrower?.DisplayName : null, c.Note);
                     }).ToList(),
-                    e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList()));
+                    e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList(),
+                work.CategoryId));
         });
 
         // ISBN ile bilgi bul: önce bu kütüphanede var mı, sonra Open Library → Google Books.

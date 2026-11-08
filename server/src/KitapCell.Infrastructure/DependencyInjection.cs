@@ -24,6 +24,8 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<MemberService>();
         services.AddSingleton<FileStore>();
+        services.AddSingleton<BackupService>();
+        services.AddHostedService<AutoBackupService>();
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<MetadataLookup>();
 
@@ -47,7 +49,13 @@ public static class DependencyInjection
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<KitapCellDbContext>();
+        // Sürüm yükseltmesinde şema değişecekse önce otomatik yedek al.
+        var applied = (await db.Database.GetAppliedMigrationsAsync()).Any();
+        var pending = (await db.Database.GetPendingMigrationsAsync()).Any();
+        if (applied && pending)
+            await scope.ServiceProvider.GetRequiredService<BackupService>().CreateAsync("pre-update");
         await db.Database.MigrateAsync();
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
+        await DefaultCategories.EnsureAsync(db);
     }
 }

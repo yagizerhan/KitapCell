@@ -23,4 +23,8 @@ public sealed record LoanPolicy
     public int BaseReputation { get; init; } = 100;
     public int MinReputation { get; init; } = 0;
     public int MaxReputation { get; init; } = 1000;
+    /// <summary>Bir ödünç en fazla kaç kez yenilenebilir (her yenileme süreyi LoanDays kadar uzatır).</summary>
+    public int MaxRenewals { get; init; } = 2;
+    /// <summary>İade edilen kopya ayırtanı kaç gün bekler; sonra sıradakine geçer.</summary>
+    public int HoldDays { get; init; } = 3;
 }

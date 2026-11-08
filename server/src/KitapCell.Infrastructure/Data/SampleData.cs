@@ -15,15 +15,12 @@ public static class SampleData
         if (await db.Works.AnyAsync()) return;
         var now = clock.GetUtcNow();
 
-        var categories = new[]
-        {
-            new Category { Name = "Roman", Icon = "book-open", SortOrder = 1 },
-            new Category { Name = "Bilim kurgu", Icon = "rocket", SortOrder = 2 },
-            new Category { Name = "Tarih", Icon = "landmark", SortOrder = 3 },
-            new Category { Name = "Bilim", Icon = "flask-conical", SortOrder = 4 },
-            new Category { Name = "Genel", Icon = "library", SortOrder = 5 }
-        };
-        db.Categories.AddRange(categories);
+        // Başlangıç kategorileri zaten eklenmiş olabilir; ada göre kullan, yoksa ekle.
+        await DefaultCategories.EnsureAsync(db);
+        var byName = await db.Categories.ToDictionaryAsync(c => c.Name);
+        var categories = new[] { "Roman", "Bilim kurgu", "Tarih", "Bilim", "Genel" }
+            .Select(n => byName.TryGetValue(n, out var c) ? c : db.Categories.Add(new Category { Name = n }).Entity)
+            .ToArray();
 
         (string title, string author, int cat, int? year, int copies, string? isbn)[] books =
         [

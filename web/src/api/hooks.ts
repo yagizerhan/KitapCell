@@ -4,7 +4,7 @@ import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
-  FileInfo, ReadingItem, ReadingProgressDto,
+  FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -176,3 +176,68 @@ export function useDeleteFile(workId: number) {
     },
   })
 }
+
+// ── Katalog düzenleme ───────────────────────────────────────────────────────
+
+function useCatalogMutation<TVars>(workId: number | null, fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      if (workId !== null) qc.invalidateQueries({ queryKey: ['work', workId] })
+      qc.invalidateQueries({ queryKey: ['works'] })
+      qc.invalidateQueries({ queryKey: ['categories'] })
+    },
+  })
+}
+
+export const useUpdateWork = (workId: number) =>
+  useCatalogMutation<WorkUpdate>(workId, (body) => api.put<void>(`/works/${workId}`, body))
+
+export const useDeleteWork = (workId: number) =>
+  useCatalogMutation<void>(workId, () => api.del<void>(`/works/${workId}`))
+
+export const useAddCopies = (workId: number) =>
+  useCatalogMutation<{ editionId: number; count: number; location: string | null }>(workId,
+    ({ editionId, ...body }) => api.post<{ barcodes: string[] }>(`/editions/${editionId}/copies`, body))
+
+export const useUpdateCopy = (workId: number) =>
+  useCatalogMutation<{ id: number } & CopyUpdate>(workId, ({ id, ...body }) => api.patch<void>(`/copies/${id}`, body))
+
+export const useDeleteCopy = (workId: number) =>
+  useCatalogMutation<number>(workId, (id) => api.del<{ deleted: boolean }>(`/copies/${id}`))
+
+export const useCreateCategory = () =>
+  useCatalogMutation<{ name: string; icon?: string }>(null, (body) => api.post<CategoryDto>('/categories', body))
+
+export const useUpdateCategory = () =>
+  useCatalogMutation<{ id: number; name: string; icon?: string; sortOrder?: number }>(null,
+    ({ id, ...body }) => api.patch<void>(`/categories/${id}`, body))
+
+export const useDeleteCategory = () =>
+  useCatalogMutation<number>(null, (id) => api.del<void>(`/categories/${id}`))
+
+// ── Ayarlar ─────────────────────────────────────────────────────────────────
+
+export const useSettings = () =>
+  useQuery({ queryKey: ['settings'], queryFn: () => api.get<LibrarySettings>('/settings') })
+
+export function useSaveSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: LibrarySettings) => api.put<void>('/settings', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['settings'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
+      qc.invalidateQueries({ queryKey: ['setup'] })
+    },
+  })
+}
+
+// ── Raporlar ────────────────────────────────────────────────────────────────
+
+export const useOverview = (days: number) =>
+  useQuery({ queryKey: ['reports', 'overview', days], queryFn: () => api.get<OverviewReport>(`/reports/overview${qs({ days })}`), placeholderData: (p) => p })
+
+export const useOverdue = () =>
+  useQuery({ queryKey: ['reports', 'overdue'], queryFn: () => api.get<OverdueRow[]>('/reports/overdue') })
