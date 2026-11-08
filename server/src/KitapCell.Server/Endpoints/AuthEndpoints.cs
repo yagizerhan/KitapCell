@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using KitapCell.Application.Members;
 using KitapCell.Domain;
 using KitapCell.Infrastructure;
 using KitapCell.Infrastructure.Data;
@@ -12,6 +13,26 @@ namespace KitapCell.Server.Endpoints;
 public static class AuthClaims
 {
     public const string Permission = "perm";
+    public const string Stamp = "stamp";
+
+    /// <summary>
+    /// Her istekte oturumun hâlâ geçerli olduğunu kontrol eder: kullanıcı silinmiş, kapatılmış ya da
+    /// rolü/şifresi değişmişse (damga farklıysa) oturum düşürülür.
+    /// </summary>
+    public static async Task ValidateAsync(CookieValidatePrincipalContext ctx)
+    {
+        var principal = ctx.Principal;
+        var id = principal?.UserId();
+        var stamp = principal?.FindFirstValue(Stamp);
+        var db = ctx.HttpContext.RequestServices.GetRequiredService<KitapCellDbContext>();
+        var ok = id is not null && await db.Users.AsNoTracking()
+            .AnyAsync(u => u.Id == id && u.Status == UserStatus.Active && u.SecurityStamp == stamp);
+        if (!ok)
+        {
+            ctx.RejectPrincipal();
+            await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        }
+    }
 
     public static int? UserId(this ClaimsPrincipal user) =>
         int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
@@ -22,12 +43,15 @@ public static class AuthClaims
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.DisplayName),
-            new(ClaimTypes.Role, user.Role)
+            new(ClaimTypes.Role, user.Role),
+            new(Stamp, user.SecurityStamp)
         };
         claims.AddRange(Roles.EffectivePermissions(user).Select(p => new Claim(Permission, p)));
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 }
+
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public sealed record LoginRequest(string Login, string Password, bool Remember = true);
 
@@ -66,6 +90,27 @@ public static class AuthEndpoints
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });
+
+        // Kendi şifresini değiştirme (geçici şifreyle ilk girişte zorunlu).
+        api.MapPut("/me/password", async (ChangePasswordRequest req, ClaimsPrincipal principal, KitapCellDbContext db,
+            IPasswordService passwords, HttpContext http) =>
+        {
+            var id = principal.UserId();
+            var user = id is null ? null : await db.Users.FindAsync(id.Value);
+            if (user is null) return Results.Unauthorized();
+            if (!passwords.Verify(user, req.CurrentPassword))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["currentPassword"] = ["Mevcut şifre hatalı."] }, title: "Mevcut şifre hatalı.");
+            if (req.NewPassword.Length < 8)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Yeni şifre en az 8 karakter olmalı."] }, title: "Yeni şifre en az 8 karakter olmalı.");
+            user.PasswordHash = passwords.Hash(user, req.NewPassword);
+            user.MustChangePassword = false;
+            user.RotateSecurityStamp(); // diğer cihazlardaki oturumlar düşer
+            await db.SaveChangesAsync();
+            // Bu cihazda yeni damgayla oturumu yenile.
+            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthClaims.Build(user),
+                new AuthenticationProperties { IsPersistent = true });
+            return Results.NoContent();
+        }).RequireAuthorization().WithTags("Kimlik");
 
         g.MapGet("/me", async (ClaimsPrincipal principal, KitapCellDbContext db, SettingsStore settings) =>
         {

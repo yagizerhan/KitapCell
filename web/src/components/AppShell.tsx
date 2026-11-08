@@ -3,6 +3,8 @@ import { Link, Navigate, Outlet } from '@tanstack/react-router'
 import { BarChart3, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, Users, LogOut } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
+import { ChangePassword } from '../pages/ChangePassword'
+import { roleLabels } from './labels'
 import { applyTheme, getTheme, type Theme } from './theme'
 
 const nav = [
@@ -63,7 +65,7 @@ export function AppShell() {
           </span>
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate text-sm font-semibold">{user.displayName}</span>
-            <span className="text-xs text-muted">{roleLabel(user.role)}</span>
+            <span className="text-xs text-muted">{roleLabels[user.role] ?? user.role}</span>
           </span>
           <button
             type="button"
@@ -84,12 +86,8 @@ export function AppShell() {
         </div>
       </nav>
       <main className="min-w-0 flex-[999_1_560px] px-8 pt-7 pb-12">
-        <Outlet />
+        {user.mustChangePassword ? <ChangePassword forced /> : <Outlet />}
       </main>
     </div>
   )
-}
-
-function roleLabel(role: string) {
-  return { admin: 'Yönetici', librarian: 'Kütüphaneci', volunteer: 'Gönüllü', member: 'Üye' }[role] ?? role
 }

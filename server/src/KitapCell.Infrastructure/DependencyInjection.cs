@@ -1,6 +1,7 @@
 using KitapCell.Application;
 using KitapCell.Application.Catalog;
 using KitapCell.Application.Circulation;
+using KitapCell.Application.Members;
 using KitapCell.Infrastructure.Metadata;
 using KitapCell.Domain;
 using KitapCell.Infrastructure.Data;
@@ -21,6 +22,8 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<KitapCellDbContext>());
         services.AddScoped<CirculationService>();
         services.AddScoped<CatalogService>();
+        services.AddScoped<MemberService>();
+        services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<MetadataLookup>();
 
         void ConfigureClient(HttpClient c)

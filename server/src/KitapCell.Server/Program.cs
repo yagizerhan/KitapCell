@@ -44,6 +44,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         // API istemcisine yönlendirme değil, durum kodu dön.
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+        o.Events.OnValidatePrincipal = AuthClaims.ValidateAsync;
     });
 
 var authz = builder.Services.AddAuthorizationBuilder();
@@ -111,6 +112,7 @@ api.MapSetupEndpoints();
 api.MapAuthEndpoints();
 api.MapCatalogEndpoints();
 api.MapCirculationEndpoints();
+api.MapMemberEndpoints();
 api.MapReportEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.

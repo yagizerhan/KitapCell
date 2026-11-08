@@ -19,6 +19,12 @@ public class User
     public DateTimeOffset? LastLoginAt { get; set; }
     /// <summary>Rolün üstüne eklenen kişiye özel izinler (virgülle ayrılmış izin adları).</summary>
     public string ExtraPermissions { get; set; } = "";
+    /// <summary>
+    /// Rol, izin, durum veya şifre değişince yenilenir; eski damgalı oturumlar geçersiz olur.
+    /// </summary>
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
+
+    public void RotateSecurityStamp() => SecurityStamp = Guid.NewGuid().ToString("N");
 }
 
 /// <summary>Sabit izin adları. Uç noktalar bu adlarla korunur.</summary>

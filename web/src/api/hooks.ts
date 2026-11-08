@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, qs } from './client'
 import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
-  ReturnedItem, CirculationError,
+  ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
 } from './types'
 
@@ -84,5 +84,51 @@ export function useReturn() {
     mutationFn: (body: { barcodes: string[] }) =>
       api.post<{ returned: ReturnedItem[]; errors: CirculationError[] }>('/loans/return', body),
     onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+// ── Üyeler ──────────────────────────────────────────────────────────────────
+
+export const useMembers = (q: string | undefined, filter: MemberFilter) =>
+  useQuery({
+    queryKey: ['members', q, filter],
+    queryFn: () => api.get<Paged<MemberRow>>(`/members${qs({ q, filter, pageSize: 200 })}`),
+    placeholderData: (prev) => prev,
+  })
+
+export const useMember = (id: number | null) =>
+  useQuery({
+    queryKey: ['member', id],
+    queryFn: () => api.get<MemberDetail>(`/members/${id}`),
+    enabled: id !== null,
+  })
+
+export function useCreateMember() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: NewMember) => api.post<{ id: number; borrowerId: number; temporaryPassword: string }>('/members', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['members'] }),
+  })
+}
+
+export function useUpdateMember(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: MemberUpdate) => api.patch<void>(`/members/${id}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['members'] })
+      qc.invalidateQueries({ queryKey: ['member', id] })
+    },
+  })
+}
+
+export const resetMemberPassword = (id: number) =>
+  api.post<{ temporaryPassword: string }>(`/members/${id}/reset-password`)
+
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) => api.put<void>('/me/password', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
   })
 }

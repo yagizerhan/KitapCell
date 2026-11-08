@@ -186,6 +186,59 @@ export interface CreateBookResult {
   addedToExisting: boolean
 }
 
+export type UserStatus = 'active' | 'pending' | 'disabled'
+export type MemberFilter = 'all' | 'overdue' | 'pending' | 'disabled'
+
+export interface MemberRow {
+  id: number
+  borrowerId: number
+  displayName: string
+  memberNo: string | null
+  email: string | null
+  className: string | null
+  role: string
+  status: UserStatus
+  activeLoans: number
+  overdueLoans: number
+  reputation: number
+}
+
+export interface MemberDetail {
+  id: number
+  borrowerId: number
+  displayName: string
+  memberNo: string | null
+  email: string | null
+  className: string | null
+  role: string
+  status: UserStatus
+  mustChangePassword: boolean
+  extraPermissions: string[]
+  permissions: string[]
+  maxActiveLoansOverride: number | null
+  createdAt: string
+  lastLoginAt: string | null
+  circulation: BorrowerSummary
+}
+
+export interface NewMember {
+  displayName: string
+  memberNo: string | null
+  email: string | null
+  className: string | null
+  role: string
+}
+
+export interface MemberUpdate {
+  displayName?: string
+  className?: string
+  role?: string
+  status?: UserStatus
+  extraPermissions?: string[]
+  maxActiveLoans?: number
+  clearMaxActiveLoans?: boolean
+}
+
 export interface Problem {
   title: string
   status: number

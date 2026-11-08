@@ -86,7 +86,7 @@ public static class CirculationEndpoints
         });
     }
 
-    private static async Task<BorrowerSummary> Summarize(Borrower b, KitapCellDbContext db,
+    internal static async Task<BorrowerSummary> Summarize(Borrower b, KitapCellDbContext db,
         CirculationService circulation, SettingsStore settings, TimeProvider clock)
     {
         var policy = await settings.GetLoanPolicyAsync();
