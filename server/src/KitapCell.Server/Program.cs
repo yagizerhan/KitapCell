@@ -127,6 +127,7 @@ api.MapBackupEndpoints();
 api.MapHoldEndpoints();
 api.MapAuditEndpoints();
 api.MapLibraryEndpoints();
+api.MapFineEndpoints();
 api.MapNetworkEndpoints(urlsFromOutside);
 
 app.MapOpdsEndpoints();

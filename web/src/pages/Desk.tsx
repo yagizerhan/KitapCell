@@ -3,6 +3,7 @@ import { AlertCircle, ScanBarcode, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { getBorrower, scan, useDeskRenew, useLend, useReturn } from '../api/hooks'
 import { HoldShelf } from '../components/HoldShelf'
+import { FineList } from '../components/FineList'
 import type { BorrowerSummary, CirculationError, ReturnedItem, ScanResult } from '../api/types'
 import { Button, Card, PageTitle, Pill } from '../components/ui'
 
@@ -132,6 +133,9 @@ export function Desk() {
                   <Stat label="aktif ödünç" value={`${borrower.activeLoans} / ${borrower.maxActiveLoans}`} />
                   <Stat label="borç" value={`${borrower.outstandingFines} ₺`} />
                 </div>
+                {borrower.outstandingFines > 0 && (
+                  <FineList borrowerId={borrower.id} onChange={async () => setBorrower(await getBorrower(borrower.id))} />
+                )}
                 {borrower.loans.length > 0 && (
                   <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
                     {borrower.loans.map((l) => (
