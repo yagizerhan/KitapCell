@@ -9,6 +9,7 @@ import { Members } from './pages/Members'
 import { Login } from './pages/Login'
 import { Setup } from './pages/Setup'
 import { Today } from './pages/Today'
+import { Reader } from './pages/Reader'
 
 function Soon({ title }: { title: string }) {
   return (
@@ -35,6 +36,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: () => <Soon title="Raporlar" /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: () => <Soon title="Ayarlar" /> }),
   ]),
+  createRoute({ getParentRoute: () => rootRoute, path: '/oku/$fileId', component: Reader }),
   createRoute({ getParentRoute: () => rootRoute, path: '/giris', component: Login }),
   createRoute({ getParentRoute: () => rootRoute, path: '/kurulum', component: Setup }),
 ])

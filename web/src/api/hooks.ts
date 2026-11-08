@@ -4,6 +4,7 @@ import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
+  FileInfo, ReadingItem, ReadingProgressDto,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -141,5 +142,37 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: (body: { currentPassword: string; newPassword: string }) => api.put<void>('/me/password', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+  })
+}
+
+// ── Okuma ───────────────────────────────────────────────────────────────────
+
+export const useFileInfo = (id: number) =>
+  useQuery({ queryKey: ['file', id], queryFn: () => api.get<FileInfo>(`/files/${id}`) })
+
+export const getProgress = (id: number) => api.get<ReadingProgressDto | undefined>(`/files/${id}/progress`)
+
+export const useMyReading = (enabled = true) =>
+  useQuery({ queryKey: ['me', 'reading'], queryFn: () => api.get<ReadingItem[]>('/me/reading'), enabled })
+
+export function useUploadFile(workId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ editionId, file }: { editionId: number; file: File }) => upload(`/editions/${editionId}/files`, file),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['work', workId] })
+      qc.invalidateQueries({ queryKey: ['works'] })
+    },
+  })
+}
+
+export function useDeleteFile(workId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (fileId: number) => api.del<void>(`/files/${fileId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['work', workId] })
+      qc.invalidateQueries({ queryKey: ['works'] })
+    },
   })
 }

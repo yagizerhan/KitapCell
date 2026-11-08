@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ScanBarcode } from 'lucide-react'
 import { useMe, useToday } from '../api/hooks'
 import { Card, Pill } from '../components/ui'
+import { ContinueReading } from '../components/ContinueReading'
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -35,6 +36,8 @@ export function Today() {
         <Tile label="Gecikmiş" value={t?.overdue} badge={t && t.overdue > 0 ? <Pill tone="warn">Dikkat</Pill> : undefined} />
         <Tile label="Şu an ödünçte" value={t?.onLoan} note={t && t.copies > 0 ? `Kopyaların %${Math.round((t.onLoan / t.copies) * 100)}'i` : undefined} />
       </div>
+
+      <ContinueReading />
     </div>
   )
 }

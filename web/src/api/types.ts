@@ -248,3 +248,33 @@ export interface Problem {
   detail?: string
   errors?: Record<string, string[]> | CirculationError[]
 }
+
+// ── Okuma ───────────────────────────────────────────────────────────────────
+
+export interface FileInfo {
+  id: number
+  format: FileFormat
+  sizeBytes: number
+  workId: number
+  title: string
+  authors: string[]
+}
+
+export interface ReadingProgressDto {
+  locator: string
+  percent: number
+  updatedAt: string
+  deviceLabel: string | null
+}
+
+export interface ReadingItem {
+  fileId: number
+  format: FileFormat
+  workId: number
+  title: string
+  authors: string[]
+  editionId: number
+  hasCover: boolean
+  percent: number
+  updatedAt: string
+}
