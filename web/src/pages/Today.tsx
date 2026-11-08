@@ -44,7 +44,7 @@ function StaffToday() {
         <Tile label="Bugün ödünç verilen" value={t?.loanedToday} />
         <Tile label="Bugün iade edilen" value={t?.returnedToday} note={t ? `${t.dueToday} iade daha bekleniyor` : undefined} />
         <Tile label="Gecikmiş" value={t?.overdue} badge={t && t.overdue > 0 ? <Pill tone="warn">Dikkat</Pill> : undefined} />
-        <Tile label="Şu an ödünçte" value={t?.onLoan} note={t && t.copies > 0 ? `Kopyaların %${Math.round((t.onLoan / t.copies) * 100)}'i` : undefined} />
+        <Tile label="Şu an ödünçte" value={t?.onLoan} note={t && t.copies > 0 ? `Toplam ${t.copies} kopya (oran %${Math.round((t.onLoan / t.copies) * 100)})` : undefined} />
       </div>
 
       <ContinueReading />

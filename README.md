@@ -1,43 +1,61 @@
 # KitapCell
 
-Okul, kurum ve ev kütüphaneleri için kütüphane yönetimi: fiziksel kitaplar (kopya, barkod, ödünç, iade),
-e-kitaplar (PDF/EPUB okuma, kaldığın yerden devam) ve aynı ağdaki herkese tarayıcıdan erişim.
+Okul, kurum ve ev kütüphaneleri için kütüphane yönetimi: fiziksel kitaplar (kopya, barkod, ödünç, iade, ayırtma),
+e-kitaplar (PDF/EPUB okuma, kaldığın yerden devam, OPDS) ve aynı ağdaki herkese tarayıcıdan erişim.
 
-> Durum: **erken geliştirme (0.1.0)**. Bu depo, bitirme projesi olarak yazılan
+> Durum: **0.2.0, geliştirme sürümü**. Bu depo, bitirme projesi olarak yazılan
 > [KitapCell v1](https://github.com/yagizerhan/KitapCell)'in sıfırdan yeniden yazımıdır.
+
+## Neler var
+
+| | Kurum profili | Kişisel profil |
+|---|---|---|
+| Katalog, ISBN ile ekleme (Open Library → Google Books), kapak, Türkçe arama | ✓ | ✓ |
+| Kopya yönetimi, barkod etiketi yazdırma (Code 128) | ✓ | ✓ |
+| E-kitap okuyucu (PDF.js, foliate-js), cihazlar arası "kaldığın yer", OPDS | ✓ | ✓ |
+| Okuma durumu (okuyacağım / okuyorum / okudum / bıraktım), puan, yorum, yıllık hedef | ✓ | ✓ |
+| Ödünç masası (barkod okuyucu), iade, gecikme cezası, itibar puanı | ✓ | — |
+| Ayırtma sırası, yenileme, üyenin kendi sayfası | ✓ | — |
+| Üyeler, roller, CSV ile toplu ekleme, üye kartı yazdırma | ✓ | aile hesapları |
+| "Kime verdim" (hesabı olmayan birine ödünç) | — | ✓ |
+| Raporlar, gecikenler CSV, denetim günlüğü | ✓ | ✓ |
+| Yedekleme / geri yükleme (günlük otomatik), ağda paylaş + QR | ✓ | ✓ |
 
 ## Mimari
 
 Tek bir sunucu çekirdeği, üç çalışma biçimi:
 
-| Biçim | Ne için |
-|---|---|
-| Masaüstü uygulaması | Kişisel kullanım, tek bilgisayar; "Ağda paylaş" ile aynı Wi-Fi'deki cihazlara açılır *(yakında)* |
-| Windows servisi | Kütüphane bilgisayarı; oturum açılmasa da çalışır |
-| Docker | NAS, VPS veya ev sunucusu |
+| Biçim | Ne için | Nasıl |
+|---|---|---|
+| Masaüstü uygulaması | Kişisel kullanım, tek bilgisayar; "Ağda paylaş" ile aynı Wi-Fi'deki cihazlar | `KitapCell.exe` (tepsi + pencere), kurulumla gelir |
+| Windows servisi | Kütüphane bilgisayarı; oturum açılmasa da çalışır | Kurulumda "Windows servisi olarak kur" |
+| Docker | NAS, VPS, ev sunucusu | `docker compose up -d` |
 
 ```
 server/
-  src/KitapCell.Domain          varlıklar (eser, baskı, kopya, ödünç, üye…)
-  src/KitapCell.Application     iş kuralları (ödünç/iade, ceza, itibar puanı)
-  src/KitapCell.Infrastructure  EF Core + SQLite, veri klasörü, ayarlar
-  src/KitapCell.Server          ASP.NET Core API + web arayüzünü sunar
-  tests/KitapCell.Tests
-web/                            React + TypeScript + Vite + Tailwind
+  src/KitapCell.Domain          varlıklar (eser, baskı, kopya, ödünç, ayırtma, üye…)
+  src/KitapCell.Application     iş kuralları (ödünç/iade, ayırtma, yenileme, ceza, itibar, kitaplık)
+  src/KitapCell.Infrastructure  EF Core + SQLite, veri klasörü, yedekleme, meta veri sağlayıcıları
+  src/KitapCell.Server          ASP.NET Core API + OPDS + web arayüzünü sunar
+  src/KitapCell.Desktop         masaüstü kabuğu: WebView2 penceresi + tepsi, sunucuyu alt süreç olarak çalıştırır
+  tests/KitapCell.Tests         xUnit
+web/                            React + TypeScript + Vite + Tailwind (Vitest)
+build/                          yayın betiği, simge üretici
+installer/                      Inno Setup kurulum betiği
 ```
 
 Bütün veriler (veritabanı, kapaklar, e-kitaplar, anahtarlar, yedekler) tek bir **veri klasöründe** durur;
-program klasörüne hiçbir şey yazılmaz.
+program klasörüne hiçbir şey yazılmaz, kaldırma veriyi silmez.
 
 ## Geliştirme
 
 Gerekenler: .NET 10 SDK, Node.js 22+.
 
 ```bash
-# API (http://127.0.0.1:5000), örnek kitaplarla; veri ./.data klasöründe
+# API + derlenmiş arayüz (http://127.0.0.1:5000), örnek kitaplarla; veri ./.data klasöründe
 dotnet run --project server/src/KitapCell.Server
 
-# Web arayüzü (http://127.0.0.1:5173), API isteklerini 5000'e yönlendirir
+# Arayüz geliştirme (http://127.0.0.1:5173), API isteklerini 5000'e yönlendirir
 cd web && npm install && npm run dev
 ```
 
@@ -46,8 +64,20 @@ Varsayılan bir yönetici şifresi yoktur.
 
 ```bash
 dotnet test                       # sunucu testleri
+cd web && npm test                # web testleri
 cd web && npm run build           # web arayüzünü sunucunun wwwroot klasörüne derler
+dotnet ef migrations add Ad --project server/src/KitapCell.Infrastructure --output-dir Data/Migrations
 ```
+
+## Paketleme
+
+```powershell
+./build/publish.ps1 -Version 0.2.0                 # publish/win-x64: KitapCell.exe + KitapCell.Server.exe (self-contained)
+iscc /DAppVersion=0.2.0 installer/KitapCell.iss    # publish/KitapCell-0.2.0-setup.exe (Inno Setup 6)
+docker build -t kitapcell .                        # sunucu imajı
+```
+
+`v*` etiketi gönderilince GitHub Actions kurulum dosyasını derleyip sürüme ekler (`.github/workflows/ci.yml`).
 
 ## Sunucuda çalıştırma
 
@@ -57,10 +87,24 @@ docker compose up -d              # http://<sunucu>:8080, veriler kitapcell-data
 
 İnternete açılacaksa önüne HTTPS veren bir ters vekil koyun ve `KitapCell__BehindProxy=true` ayarlayın.
 
+## E-kitap uygulamaları (OPDS)
+
+KOReader, Moon+ Reader, Thorium gibi uygulamalara katalog adresi olarak `http://<sunucu>:<port>/opds` ekleyin;
+kullanıcı adı e-posta veya üye numarası, şifre KitapCell şifresi. Ayarlar'da misafir okuma açıksa giriş gerekmez.
+
 ## Ayarlar
 
 | Ayar | Varsayılan | Açıklama |
 |---|---|---|
-| `Urls` | `http://127.0.0.1:5000` | Dinlenen adres. Ağa açmak için `http://0.0.0.0:5000` |
+| `server.json` (veri klasörü) | `127.0.0.1:5000` | Arayüzden "Ağda paylaş" ve port. Aşağıdaki `Urls` verilmişse yok sayılır |
+| `Urls` / `ASPNETCORE_URLS` / `--urls` | — | Dinlenen adresi dışarıdan sabitler (Docker, servis) |
 | `KitapCell__DataDir` | Windows: `%LOCALAPPDATA%\KitapCell` (servis: `%ProgramData%\KitapCell`), Docker: `/data` | Veri klasörü |
 | `KitapCell__BehindProxy` | `false` | Ters vekil arkasında `X-Forwarded-*` başlıklarına güven |
+
+## Güvenlik
+
+- Varsayılan şifre yok; üyelere rastgele geçici şifre, ilk girişte değiştirme zorunlu
+- Rol/şifre değişince oturumlar düşer (güvenlik damgası); girişte hız sınırı
+- Çerez SameSite=Lax + değiştiren isteklerde `X-KitapCell` başlığı (CSRF); CSP ve diğer güvenlik başlıkları
+- Kapak indirme sadece bilinen kapak sunucularından (SSRF); yüklenen dosyanın türü içeriğinden anlaşılır
+- Önemli işlemler ve hatalı girişler denetim günlüğünde; yedeklerde oturum anahtarları yoktur

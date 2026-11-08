@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookMarked, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, User, Users, LogOut } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, Home, Library, LogOut, Menu, Moon, Repeat, Settings, Sun, User, Users, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
@@ -23,6 +23,7 @@ export function AppShell() {
   const me = useMe()
   const logout = useLogout()
   const [theme, setTheme] = useState<Theme>(getTheme)
+  const [menuOpen, setMenuOpen] = useState(false)
 
   if (setup.data && !setup.data.isConfigured) return <Navigate to="/kurulum" />
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/giris" />
@@ -36,9 +37,21 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-screen flex-wrap items-stretch">
-      <nav aria-label="Ana menü" className="flex max-w-full flex-[1_1_240px] flex-col gap-1 border-r border-line bg-surface px-3.5 py-5">
-        <Link to="/" className="mb-3 flex items-center gap-2.5 px-2.5 pb-2 text-ink no-underline">
+    <div className="flex min-h-screen flex-col md:flex-row">
+      {/* Telefonda: ince üst çubuk + açılır menü */}
+      <div className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 md:hidden">
+        <Link to="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 text-ink no-underline">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white"><Library size={18} aria-hidden /></span>
+          <span className="text-base font-bold">KitapCell</span>
+        </Link>
+        <button type="button" aria-expanded={menuOpen} aria-controls="ana-menu" onClick={() => setMenuOpen((o) => !o)}
+          aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'} className="ml-auto flex size-10 items-center justify-center rounded-lg text-ink hover:bg-subtle">
+          {menuOpen ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
+        </button>
+      </div>
+      <nav id="ana-menu" aria-label="Ana menü"
+        className={`${menuOpen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-line bg-surface px-3.5 py-3 md:sticky md:top-0 md:flex md:h-screen md:w-[240px] md:shrink-0 md:border-r md:border-b-0 md:py-5`}>
+        <Link to="/" className="mb-3 hidden items-center gap-2.5 px-2.5 pb-2 text-ink no-underline md:flex">
           <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white">
             <Library size={18} aria-hidden />
           </span>
@@ -58,6 +71,7 @@ export function AppShell() {
             <Link
               key={to}
               to={to}
+              onClick={() => setMenuOpen(false)}
               activeOptions={{ exact: to === '/' }}
               className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-ink-2 no-underline hover:bg-subtle"
               activeProps={{ className: '!bg-accent-soft !text-accent-ink font-semibold', 'aria-current': 'page' }}
@@ -92,7 +106,7 @@ export function AppShell() {
           </button>
         </div>
       </nav>
-      <main className="min-w-0 flex-[999_1_560px] px-8 pt-7 pb-12">
+      <main className="min-w-0 flex-1 px-4 pt-5 pb-12 md:px-8 md:pt-7">
         {user.mustChangePassword ? <ChangePassword forced /> : <Outlet />}
       </main>
     </div>
