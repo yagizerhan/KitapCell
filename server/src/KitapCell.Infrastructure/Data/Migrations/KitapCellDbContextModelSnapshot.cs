@@ -422,6 +422,10 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.Property<int>("RatingCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 

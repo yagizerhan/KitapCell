@@ -14,6 +14,8 @@ public class Work
     public string? Description { get; set; }
     public string Language { get; set; } = "tr";
     public int? FirstPublishedYear { get; set; }
+    /// <summary>Ad, alt başlık, özgün ad ve yazarların <see cref="TextFold"/> ile sadeleştirilmiş hâli.</summary>
+    public string SearchText { get; set; } = "";
     public double RatingAvg { get; set; }
     public int RatingCount { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -21,6 +23,13 @@ public class Work
 
     public List<WorkAuthor> Authors { get; set; } = [];
     public List<Edition> Editions { get; set; } = [];
+
+    /// <summary>Yazarlar yüklüyken çağrılır; arama metnini yeniler.</summary>
+    public void RefreshSearchText() =>
+        SearchText = TextFold.Fold(string.Join(' ',
+            new[] { Title, Subtitle, OriginalTitle }
+                .Concat(Authors.Select(a => a.Author?.Name))
+                .Where(s => !string.IsNullOrWhiteSpace(s))));
 }
 
 public enum AuthorRole { Author = 0, Translator = 1, Editor = 2, Illustrator = 3 }
@@ -52,7 +61,7 @@ public class Category
     public int SortOrder { get; set; }
 }
 
-public enum MetadataSource { Manual = 0, OpenLibrary = 1, GoogleBooks = 2, ImportV1 = 3 }
+public enum MetadataSource { Manual = 0, OpenLibrary = 1, GoogleBooks = 2 }
 
 /// <summary>Bir baskı: yayınevi, yıl, ISBN. Fiziksel kopyalar ve dijital dosyalar baskıya bağlıdır.</summary>
 public class Edition

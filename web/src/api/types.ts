@@ -142,7 +142,7 @@ export interface TodayReport {
 }
 
 export interface BookMetadata {
-  source: 'manual' | 'openLibrary' | 'googleBooks' | 'importV1'
+  source: 'manual' | 'openLibrary' | 'googleBooks'
   isbn13: string
   title: string
   subtitle: string | null

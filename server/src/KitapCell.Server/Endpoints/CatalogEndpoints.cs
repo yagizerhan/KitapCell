@@ -55,10 +55,19 @@ public static class CatalogEndpoints
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var term = q.Trim();
-                // TODO(v2): SQLite FTS5 ile Türkçe büyük/küçük harf duyarsız tam metin arama.
-                query = query.Where(w => EF.Functions.Like(w.Title, $"%{term}%")
-                    || w.Authors.Any(a => EF.Functions.Like(a.Author!.Name, $"%{term}%"))
-                    || w.Editions.Any(e => e.Isbn13 == term || e.Copies.Any(c => c.Barcode == term)));
+                var isbn = Isbn.Normalize(term);
+                var barcode = term.ToUpperInvariant();
+                // Her kelime ayrı ayrı aranır: "ali kurk" → "Kürk Mantolu Madonna · Sabahattin Ali".
+                var words = TextFold.Fold(term).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var textQuery = query;
+                foreach (var word in words)
+                {
+                    var pattern = $"%{word}%";
+                    textQuery = textQuery.Where(w => EF.Functions.Like(w.SearchText, pattern));
+                }
+                query = isbn is not null || barcode.StartsWith(CatalogService.BarcodePrefix)
+                    ? query.Where(w => w.Editions.Any(e => e.Isbn13 == isbn || e.Copies.Any(c => c.Barcode == barcode)))
+                    : textQuery;
             }
             if (categoryId is not null) query = query.Where(w => w.CategoryId == categoryId);
             query = filter switch

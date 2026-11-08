@@ -18,7 +18,6 @@ const sourceLabel: Record<BookMetadata['source'], string> = {
   openLibrary: "Open Library'den dolduruldu",
   googleBooks: "Google Books'tan dolduruldu",
   manual: 'Elle girildi',
-  importV1: "v1'den aktarıldı",
 }
 
 const toNum = (v: string) => (v.trim() === '' ? null : Number(v))

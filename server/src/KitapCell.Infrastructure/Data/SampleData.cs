@@ -66,6 +66,7 @@ public static class SampleData
                 Authors = [new WorkAuthor { Author = author, Role = AuthorRole.Author }],
                 Editions = [edition]
             };
+            work.RefreshSearchText();
             db.Works.Add(work);
         }
 

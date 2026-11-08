@@ -78,6 +78,8 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock)
             work.Authors.Add(new WorkAuthor { Author = author, Role = AuthorRole.Author, Position = position++ });
         }
 
+        work.RefreshSearchText();
+
         var edition = new Edition
         {
             Isbn13 = isbn,
