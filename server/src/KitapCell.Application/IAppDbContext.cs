@@ -1,0 +1,24 @@
+using KitapCell.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace KitapCell.Application;
+
+/// <summary>Uygulama katmanının veritabanına bakışı. Gerçeklemesi Infrastructure'da.</summary>
+public interface IAppDbContext
+{
+    DbSet<Work> Works { get; }
+    DbSet<Author> Authors { get; }
+    DbSet<WorkAuthor> WorkAuthors { get; }
+    DbSet<Category> Categories { get; }
+    DbSet<Edition> Editions { get; }
+    DbSet<Copy> Copies { get; }
+    DbSet<DigitalFile> DigitalFiles { get; }
+    DbSet<Borrower> Borrowers { get; }
+    DbSet<Loan> Loans { get; }
+    DbSet<Fine> Fines { get; }
+    DbSet<ReputationEvent> ReputationEvents { get; }
+    DbSet<User> Users { get; }
+    DbSet<Setting> Settings { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}

@@ -1,0 +1,16 @@
+# Sunucuda çalıştırma örneği. İnternete açılacaksa önüne HTTPS veren bir ters vekil
+# (Caddy, Nginx, Traefik) koyun ve KitapCell__BehindProxy=true yapın.
+services:
+  kitapcell:
+    build: .
+    image: kitapcell:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - kitapcell-data:/data
+    environment:
+      KitapCell__BehindProxy: "false"
+
+volumes:
+  kitapcell-data:

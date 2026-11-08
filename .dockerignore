@@ -1,0 +1,6 @@
+**/bin
+**/obj
+**/node_modules
+.data
+.git
+server/src/KitapCell.Server/wwwroot

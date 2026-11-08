@@ -1,0 +1,108 @@
+using KitapCell.Application;
+using KitapCell.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace KitapCell.Infrastructure.Data;
+
+public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> options)
+    : DbContext(options), IAppDbContext
+{
+    public DbSet<Work> Works => Set<Work>();
+    public DbSet<Author> Authors => Set<Author>();
+    public DbSet<WorkAuthor> WorkAuthors => Set<WorkAuthor>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Edition> Editions => Set<Edition>();
+    public DbSet<Copy> Copies => Set<Copy>();
+    public DbSet<DigitalFile> DigitalFiles => Set<DigitalFile>();
+    public DbSet<Borrower> Borrowers => Set<Borrower>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<Fine> Fines => Set<Fine>();
+    public DbSet<ReputationEvent> ReputationEvents => Set<ReputationEvent>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Setting> Settings => Set<Setting>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
+        // SQLite DateTimeOffset'i doğal sıralayamaz; sayı olarak saklıyoruz. Bütün zamanlar UTC
+        // yazıldığı için bu sayılar sıralanabilir ve karşılaştırılabilir.
+        builder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
+        builder.Properties<DateTimeOffset?>().HaveConversion<DateTimeOffsetToBinaryConverter>();
+        builder.Properties<decimal>().HavePrecision(18, 2);
+    }
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        b.Entity<Work>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(500);
+            e.HasIndex(x => x.Title);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Author>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(300);
+            e.HasIndex(x => x.SortName);
+        });
+
+        b.Entity<WorkAuthor>(e =>
+        {
+            e.HasKey(x => new { x.WorkId, x.AuthorId, x.Role });
+            e.HasOne(x => x.Work).WithMany(w => w.Authors).HasForeignKey(x => x.WorkId);
+            e.HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Edition>(e =>
+        {
+            e.HasIndex(x => x.Isbn13).IsUnique().HasFilter("\"Isbn13\" IS NOT NULL");
+            e.HasOne(x => x.Work).WithMany(w => w.Editions).HasForeignKey(x => x.WorkId);
+        });
+
+        b.Entity<Copy>(e =>
+        {
+            e.HasIndex(x => x.Barcode).IsUnique();
+            e.HasOne(x => x.Edition).WithMany(ed => ed.Copies).HasForeignKey(x => x.EditionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DigitalFile>(e =>
+        {
+            e.HasIndex(x => x.Sha256);
+            e.HasOne(x => x.Edition).WithMany(ed => ed.Files).HasForeignKey(x => x.EditionId);
+        });
+
+        b.Entity<Borrower>(e =>
+        {
+            e.HasIndex(x => x.UserId).IsUnique().HasFilter("\"UserId\" IS NOT NULL");
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<Loan>(e =>
+        {
+            // Bir kopyanın aynı anda en fazla bir açık ödüncü olabilir.
+            e.HasIndex(x => x.CopyId).IsUnique().HasFilter("\"ReturnedAt\" IS NULL").HasDatabaseName("IX_Loans_OpenCopy");
+            e.HasIndex(x => new { x.BorrowerId, x.ReturnedAt });
+            e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Borrower).WithMany(br => br.Loans).HasForeignKey(x => x.BorrowerId).OnDelete(DeleteBehavior.Restrict);
+            e.Ignore(x => x.IsOpen);
+        });
+
+        b.Entity<Fine>(e =>
+        {
+            e.HasOne(x => x.Loan).WithMany().HasForeignKey(x => x.LoanId);
+            e.Ignore(x => x.IsOutstanding);
+        });
+
+        b.Entity<ReputationEvent>(e =>
+            e.HasOne(x => x.Borrower).WithMany(br => br.ReputationEvents).HasForeignKey(x => x.BorrowerId));
+
+        b.Entity<User>(e =>
+        {
+            e.HasIndex(x => x.Email).IsUnique().HasFilter("\"Email\" IS NOT NULL");
+            e.HasIndex(x => x.MemberNo).IsUnique().HasFilter("\"MemberNo\" IS NOT NULL");
+            e.Property(x => x.Role).HasMaxLength(40);
+        });
+
+        b.Entity<Setting>(e => e.HasKey(x => x.Key));
+    }
+}

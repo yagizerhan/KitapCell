@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/server/" />
+  <Folder Name="/server/src/">
+    <Project Path="server/src/KitapCell.Application/KitapCell.Application.csproj" />
+    <Project Path="server/src/KitapCell.Domain/KitapCell.Domain.csproj" />
+    <Project Path="server/src/KitapCell.Infrastructure/KitapCell.Infrastructure.csproj" />
+    <Project Path="server/src/KitapCell.Server/KitapCell.Server.csproj" />
+  </Folder>
+  <Folder Name="/server/tests/">
+    <Project Path="server/tests/KitapCell.Tests/KitapCell.Tests.csproj" />
+  </Folder>
+</Solution>

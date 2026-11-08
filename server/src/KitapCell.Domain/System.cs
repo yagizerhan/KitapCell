@@ -1,0 +1,26 @@
+namespace KitapCell.Domain;
+
+public enum LibraryProfile { Personal = 0, Institution = 1 }
+
+/// <summary>Anahtar/değer ayar. Değer JSON olarak saklanır.</summary>
+public class Setting
+{
+    public required string Key { get; set; }
+    public required string ValueJson { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Ödünç kuralları. Tek yerde tanımlanır, masaüstü/web/API hepsi bunu kullanır.</summary>
+public sealed record LoanPolicy
+{
+    public int LoanDays { get; init; } = 14;
+    public int MaxActiveLoans { get; init; } = 3;
+    public bool BlockWhenOverdue { get; init; } = true;
+    public decimal FinePerDay { get; init; } = 0m;
+    public int GraceDays { get; init; } = 0;
+    public int OnTimeReputation { get; init; } = 5;
+    public int LateReputation { get; init; } = -10;
+    public int BaseReputation { get; init; } = 100;
+    public int MinReputation { get; init; } = 0;
+    public int MaxReputation { get; init; } = 1000;
+}

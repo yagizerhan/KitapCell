@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import { Link, Navigate, Outlet } from '@tanstack/react-router'
+import { BarChart3, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, Users, LogOut } from 'lucide-react'
+import { ApiError } from '../api/client'
+import { useLogout, useMe, useSetupStatus } from '../api/hooks'
+import { applyTheme, getTheme, type Theme } from './theme'
+
+const nav = [
+  { to: '/', label: 'Bugün', icon: Home, perm: 'reports.read' },
+  { to: '/katalog', label: 'Katalog', icon: BookOpen, perm: 'catalog.read' },
+  { to: '/odunc', label: 'Ödünç masası', icon: Repeat, perm: 'circulation.desk' },
+  { to: '/uyeler', label: 'Üyeler', icon: Users, perm: 'members.read' },
+  { to: '/raporlar', label: 'Raporlar', icon: BarChart3, perm: 'reports.read' },
+  { to: '/ayarlar', label: 'Ayarlar', icon: Settings, perm: 'settings.write' },
+] as const
+
+export function AppShell() {
+  const setup = useSetupStatus()
+  const me = useMe()
+  const logout = useLogout()
+  const [theme, setTheme] = useState<Theme>(getTheme)
+
+  if (setup.data && !setup.data.isConfigured) return <Navigate to="/kurulum" />
+  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/giris" />
+  if (!me.data) return <div className="p-8 text-muted">Yükleniyor…</div>
+
+  const user = me.data
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    applyTheme(next)
+    setTheme(next)
+  }
+
+  return (
+    <div className="flex min-h-screen flex-wrap items-stretch">
+      <nav aria-label="Ana menü" className="flex max-w-full flex-[1_1_240px] flex-col gap-1 border-r border-line bg-surface px-3.5 py-5">
+        <Link to="/" className="mb-3 flex items-center gap-2.5 px-2.5 pb-2 text-ink no-underline">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white">
+            <Library size={18} aria-hidden />
+          </span>
+          <span className="flex flex-col leading-tight">
+            <span className="text-base font-bold">KitapCell</span>
+            <span className="text-xs text-muted">{user.libraryName}</span>
+          </span>
+        </Link>
+        {nav
+          .filter((n) => user.permissions.includes(n.perm))
+          .map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              activeOptions={{ exact: to === '/' }}
+              className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-ink-2 no-underline hover:bg-subtle"
+              activeProps={{ className: '!bg-accent-soft !text-accent-ink font-semibold', 'aria-current': 'page' }}
+            >
+              <Icon size={18} aria-hidden />
+              {label}
+            </Link>
+          ))}
+        <div className="mt-auto flex items-center gap-2.5 border-t border-line px-2.5 pt-4">
+          <span aria-hidden className="flex size-[34px] items-center justify-center rounded-full bg-subtle text-[13px] font-semibold text-ink-2">
+            {user.displayName.split(' ').map((p) => p[0]).join('').slice(0, 2)}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="truncate text-sm font-semibold">{user.displayName}</span>
+            <span className="text-xs text-muted">{roleLabel(user.role)}</span>
+          </span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}
+            className="flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-subtle"
+          >
+            {theme === 'dark' ? <Sun size={18} aria-hidden /> : <Moon size={18} aria-hidden />}
+          </button>
+          <button
+            type="button"
+            onClick={() => logout.mutate()}
+            aria-label="Çıkış yap"
+            className="flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-subtle"
+          >
+            <LogOut size={18} aria-hidden />
+          </button>
+        </div>
+      </nav>
+      <main className="min-w-0 flex-[999_1_560px] px-8 pt-7 pb-12">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+function roleLabel(role: string) {
+  return { admin: 'Yönetici', librarian: 'Kütüphaneci', volunteer: 'Gönüllü', member: 'Üye' }[role] ?? role
+}

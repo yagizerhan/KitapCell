@@ -1,0 +1,149 @@
+// Sunucudaki DTO'ların karşılığı. İleride /openapi/v1.json'dan otomatik üretilecek
+// (openapi-typescript henüz TypeScript 7'yi desteklemiyor).
+
+export type LibraryProfile = 'personal' | 'institution'
+export type CopyStatus = 'available' | 'onLoan' | 'onHold' | 'lost' | 'damaged' | 'withdrawn'
+export type FileFormat = 'epub' | 'pdf'
+export type Availability = 'any' | 'available' | 'onLoan' | 'digital'
+
+export interface SetupStatus {
+  isConfigured: boolean
+  profile: LibraryProfile | null
+  libraryName: string | null
+}
+
+export interface SetupRequest {
+  profile: LibraryProfile
+  libraryName: string
+  adminName: string
+  adminEmail: string
+  adminPassword: string
+}
+
+export interface Me {
+  id: number
+  displayName: string
+  role: string
+  permissions: string[]
+  className: string | null
+  mustChangePassword: boolean
+  profile: LibraryProfile
+  libraryName: string
+}
+
+export interface Paged<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export interface WorkListItem {
+  id: number
+  title: string
+  authors: string[]
+  category: string
+  year: number | null
+  copiesTotal: number
+  copiesAvailable: number
+  hasDigital: boolean
+  ratingAvg: number
+}
+
+export interface CopyDto {
+  id: number
+  barcode: string
+  location: string | null
+  status: CopyStatus
+  dueAt: string | null
+  overdue: boolean
+  borrower: string | null
+}
+
+export interface EditionDto {
+  id: number
+  isbn13: string | null
+  publisher: string | null
+  publishedYear: number | null
+  pageCount: number | null
+  copies: CopyDto[]
+  files: { id: number; format: FileFormat; sizeBytes: number }[]
+}
+
+export interface WorkDetail {
+  id: number
+  title: string
+  subtitle: string | null
+  authors: string[]
+  category: string
+  description: string | null
+  language: string
+  year: number | null
+  ratingAvg: number
+  ratingCount: number
+  editions: EditionDto[]
+}
+
+export interface CategoryDto {
+  id: number
+  name: string
+  icon: string
+  workCount: number
+}
+
+export interface LoanDto {
+  id: number
+  barcode: string
+  title: string
+  loanedAt: string
+  dueAt: string
+  overdue: boolean
+}
+
+export interface BorrowerSummary {
+  id: number
+  displayName: string
+  memberNo: string | null
+  className: string | null
+  reputation: number
+  activeLoans: number
+  maxActiveLoans: number
+  outstandingFines: number
+  loans: LoanDto[]
+}
+
+export interface ScanResult {
+  kind: 'borrower' | 'copy'
+  borrower: BorrowerSummary | null
+  copy: { id: number; barcode: string; title: string; status: CopyStatus; location: string | null } | null
+}
+
+export interface CirculationError {
+  problem: string
+  message: string
+  barcode: string | null
+}
+
+export interface ReturnedItem {
+  barcode: string
+  title: string
+  daysLate: number
+  fine: number
+  reputationDelta: number
+}
+
+export interface TodayReport {
+  loanedToday: number
+  returnedToday: number
+  overdue: number
+  onLoan: number
+  dueToday: number
+  copies: number
+}
+
+export interface Problem {
+  title: string
+  status: number
+  detail?: string
+  errors?: Record<string, string[]> | CirculationError[]
+}

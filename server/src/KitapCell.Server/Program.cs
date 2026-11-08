@@ -1,0 +1,123 @@
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using KitapCell.Domain;
+using KitapCell.Infrastructure;
+using KitapCell.Infrastructure.Data;
+using KitapCell.Server.Endpoints;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Hosting.WindowsServices;
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // Servis olarak çalışırken çalışma klasörü System32 olur; içerik kökünü exe'nin yanına sabitle.
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : default
+});
+
+builder.Host.UseWindowsService(o => o.ServiceName = "KitapCell");
+
+// ── Veri klasörü ─────────────────────────────────────────────────────────────
+var options = builder.Configuration.GetSection(KitapCellOptions.Section).Get<KitapCellOptions>() ?? new();
+var dataDir = new DataDirectory(options.DataDir ?? DataDirectory.DefaultRoot(WindowsServiceHelpers.IsWindowsService()));
+var dataLock = DataDirectoryLock.Acquire(dataDir);
+
+builder.Services.AddKitapCellInfrastructure(dataDir);
+
+// Oturum anahtarları veri klasöründe: yeniden başlatmada kimse oturumdan düşmez.
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(dataDir.Keys))
+    .SetApplicationName("KitapCell");
+
+// ── Kimlik ve yetki ──────────────────────────────────────────────────────────
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.Name = "kitapcell";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Lax;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.SlidingExpiration = true;
+        o.ExpireTimeSpan = TimeSpan.FromDays(30);
+        // API istemcisine yönlendirme değil, durum kodu dön.
+        o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
+        o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+    });
+
+var authz = builder.Services.AddAuthorizationBuilder();
+foreach (var permission in Permissions.All)
+    authz.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim(AuthClaims.Permission, permission));
+
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
+});
+
+// ── API ──────────────────────────────────────────────────────────────────────
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
+
+if (builder.Configuration.GetValue<bool>("KitapCell:BehindProxy"))
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+    });
+}
+
+var app = builder.Build();
+app.Lifetime.ApplicationStopped.Register(dataLock.Dispose);
+
+await app.Services.InitializeDatabaseAsync();
+if (app.Environment.IsDevelopment() || args.Contains("--seed-sample"))
+{
+    using var scope = app.Services.CreateScope();
+    await SampleData.SeedAsync(
+        scope.ServiceProvider.GetRequiredService<KitapCellDbContext>(),
+        scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>(),
+        TimeProvider.System);
+}
+
+if (app.Configuration.GetValue<bool>("KitapCell:BehindProxy"))
+    app.UseForwardedHeaders();
+
+// İç hata ayrıntısı istemciye gitmez; Problem Details döner. Bozuk istek gövdesi 500 değil 400'dür.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
+});
+app.UseStatusCodePages();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapOpenApi();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", version = typeof(Program).Assembly.GetName().Version?.ToString(3) }));
+
+var api = app.MapGroup("/api/v1");
+api.MapSetupEndpoints();
+api.MapAuthEndpoints();
+api.MapCatalogEndpoints();
+api.MapCirculationEndpoints();
+api.MapReportEndpoints();
+
+// Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
+app.MapFallback("/api/{**rest}", () => Results.NotFound());
+app.MapFallbackToFile("index.html");
+
+app.Logger.LogInformation("KitapCell veri klasörü: {DataDir}", dataDir.Root);
+app.Run();
+
+public partial class Program;

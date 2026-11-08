@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# Yerel geliştirme verisi (veritabanı, kapaklar, anahtarlar)
+.data/
+*.db
+*.db-shm
+*.db-wal
+
+# Web derleme çıktısı sunucunun içine yazılır, depoya girmez
+server/src/KitapCell.Server/wwwroot/
+
+# Node
+node_modules/
+web/dist/
+
+# Editör / işletim sistemi
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+.DS_Store
+
+# Yayın çıktıları
+publish/
+*.exe

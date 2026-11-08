@@ -1,0 +1,137 @@
+using System.Security.Claims;
+using KitapCell.Domain;
+using KitapCell.Infrastructure;
+using KitapCell.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace KitapCell.Server.Endpoints;
+
+public enum GuestAccess { None = 0, Catalog = 1, Read = 2 }
+
+public enum AvailabilityFilter { Any, Available, OnLoan, Digital }
+
+public sealed record WorkListItem(
+    int Id, string Title, IReadOnlyList<string> Authors, string Category, int? Year,
+    int CopiesTotal, int CopiesAvailable, bool HasDigital, double RatingAvg);
+
+public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+public sealed record CopyDto(int Id, string Barcode, string? Location, CopyStatus Status,
+    DateTimeOffset? DueAt, bool Overdue, string? Borrower);
+
+public sealed record EditionDto(int Id, string? Isbn13, string? Publisher, int? PublishedYear, int? PageCount,
+    IReadOnlyList<CopyDto> Copies, IReadOnlyList<FileDto> Files);
+
+public sealed record FileDto(int Id, FileFormat Format, long SizeBytes);
+
+public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnlyList<string> Authors,
+    string Category, string? Description, string Language, int? Year, double RatingAvg, int RatingCount,
+    IReadOnlyList<EditionDto> Editions);
+
+public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
+
+public static class CatalogEndpoints
+{
+    public const string GuestAccessKey = "access.guest";
+
+    public static void MapCatalogEndpoints(this RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("").WithTags("Katalog");
+
+        g.MapGet("/works", async (string? q, int? categoryId, string? availability, int? page, int? pageSize,
+            ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            // JSON'daki gibi camelCase gelir ("onLoan"); sorgu dizesinde de büyük/küçük harfe duyarsız oku.
+            var filter = Enum.TryParse<AvailabilityFilter>(availability, ignoreCase: true, out var f) ? f : AvailabilityFilter.Any;
+
+            var size = Math.Clamp(pageSize ?? 48, 1, 200);
+            var p = Math.Max(page ?? 1, 1);
+            var query = db.Works.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var term = q.Trim();
+                // TODO(v2): SQLite FTS5 ile Türkçe büyük/küçük harf duyarsız tam metin arama.
+                query = query.Where(w => EF.Functions.Like(w.Title, $"%{term}%")
+                    || w.Authors.Any(a => EF.Functions.Like(a.Author!.Name, $"%{term}%"))
+                    || w.Editions.Any(e => e.Isbn13 == term || e.Copies.Any(c => c.Barcode == term)));
+            }
+            if (categoryId is not null) query = query.Where(w => w.CategoryId == categoryId);
+            query = filter switch
+            {
+                AvailabilityFilter.Available => query.Where(w => w.Editions.Any(e => e.Copies.Any(c => c.Status == CopyStatus.Available))),
+                AvailabilityFilter.OnLoan => query.Where(w => w.Editions.Any(e => e.Copies.Any())
+                    && !w.Editions.Any(e => e.Copies.Any(c => c.Status == CopyStatus.Available))),
+                AvailabilityFilter.Digital => query.Where(w => w.Editions.Any(e => e.Files.Any())),
+                _ => query
+            };
+
+            var total = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Title)
+                .Skip((p - 1) * size).Take(size)
+                .Select(w => new WorkListItem(
+                    w.Id, w.Title,
+                    w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    w.Category!.Name, w.FirstPublishedYear,
+                    w.Editions.SelectMany(e => e.Copies).Count(c => c.Status != CopyStatus.Withdrawn),
+                    w.Editions.SelectMany(e => e.Copies).Count(c => c.Status == CopyStatus.Available),
+                    w.Editions.Any(e => e.Files.Any()),
+                    w.RatingAvg))
+                .ToListAsync();
+
+            return Results.Ok(new Paged<WorkListItem>(items, total, p, size));
+        });
+
+        g.MapGet("/works/{id:int}", async (int id, ClaimsPrincipal user, KitapCellDbContext db,
+            SettingsStore settings, TimeProvider clock) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var work = await db.Works.AsNoTracking()
+                .Include(w => w.Category)
+                .Include(w => w.Authors).ThenInclude(a => a.Author)
+                .Include(w => w.Editions).ThenInclude(e => e.Copies)
+                .Include(w => w.Editions).ThenInclude(e => e.Files)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(w => w.Id == id);
+            if (work is null) return Results.NotFound();
+
+            var copyIds = work.Editions.SelectMany(e => e.Copies).Select(c => c.Id).ToList();
+            var openLoans = await db.Loans.AsNoTracking().Include(l => l.Borrower)
+                .Where(l => l.ReturnedAt == null && copyIds.Contains(l.CopyId))
+                .ToDictionaryAsync(l => l.CopyId);
+
+            // "Kimde" bilgisi kişisel veridir: sadece üye görme izni olanlara.
+            var showBorrower = user.HasClaim(AuthClaims.Permission, Permissions.MembersRead);
+            var now = clock.GetUtcNow();
+
+            return Results.Ok(new WorkDetail(
+                work.Id, work.Title, work.Subtitle,
+                work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                work.Category!.Name, work.Description, work.Language, work.FirstPublishedYear,
+                work.RatingAvg, work.RatingCount,
+                work.Editions.Select(e => new EditionDto(e.Id, e.Isbn13, e.Publisher, e.PublishedYear, e.PageCount,
+                    e.Copies.OrderBy(c => c.Barcode).Select(c =>
+                    {
+                        openLoans.TryGetValue(c.Id, out var loan);
+                        return new CopyDto(c.Id, c.Barcode, c.Location, c.Status, loan?.DueAt,
+                            loan?.IsOverdue(now) ?? false, showBorrower ? loan?.Borrower?.DisplayName : null);
+                    }).ToList(),
+                    e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList()));
+        });
+
+        g.MapGet("/categories", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var list = await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder)
+                .Select(c => new CategoryDto(c.Id, c.Name, c.Icon, db.Works.Count(w => w.CategoryId == c.Id)))
+                .ToListAsync();
+            return Results.Ok(list);
+        });
+    }
+
+    private static async Task<bool> CanReadCatalog(ClaimsPrincipal user, SettingsStore settings) =>
+        user.HasClaim(AuthClaims.Permission, Permissions.CatalogRead)
+        || await settings.GetAsync(GuestAccessKey, GuestAccess.None) >= GuestAccess.Catalog;
+}
