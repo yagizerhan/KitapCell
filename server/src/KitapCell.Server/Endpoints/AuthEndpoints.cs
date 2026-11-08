@@ -83,7 +83,8 @@ public static class AuthEndpoints
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthClaims.Build(user),
                 new AuthenticationProperties { IsPersistent = req.Remember });
             return Results.NoContent();
-        }).RequireRateLimiting("login");
+        }).RequireRateLimiting("login")
+            .Audited("auth.login", logFailures: true, details: a => a.OfType<LoginRequest>().FirstOrDefault()?.Login);
 
         g.MapPost("/logout", async (HttpContext http) =>
         {
@@ -110,7 +111,8 @@ public static class AuthEndpoints
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, AuthClaims.Build(user),
                 new AuthenticationProperties { IsPersistent = true });
             return Results.NoContent();
-        }).RequireAuthorization().WithTags("Kimlik");
+        }).RequireAuthorization().WithTags("Kimlik")
+            .Audited("auth.password.change");
 
         g.MapGet("/me", async (ClaimsPrincipal principal, KitapCellDbContext db, SettingsStore settings) =>
         {

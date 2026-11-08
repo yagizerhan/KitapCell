@@ -22,6 +22,8 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<User> Users => Set<User>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<ReadingProgress> ReadingProgress => Set<ReadingProgress>();
+    public DbSet<Hold> Holds => Set<Hold>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -105,6 +107,29 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         });
 
         b.Entity<Setting>(e => e.HasKey(x => x.Key));
+
+        b.Entity<Hold>(e =>
+        {
+            e.HasIndex(x => new { x.WorkId, x.CreatedAt });
+            e.HasIndex(x => x.BorrowerId);
+            // Bir kopya aynı anda en fazla bir etkin ayırtmaya ayrılabilir.
+            e.HasIndex(x => x.CopyId).IsUnique()
+                .HasFilter("\"CopyId\" IS NOT NULL AND \"FulfilledLoanId\" IS NULL AND \"CancelledAt\" IS NULL")
+                .HasDatabaseName("IX_Holds_ActiveCopy");
+            e.HasOne(x => x.Work).WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Borrower).WithMany().HasForeignKey(x => x.BorrowerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.IsActive);
+            e.Ignore(x => x.IsReady);
+        });
+
+        b.Entity<AuditLog>(e =>
+        {
+            e.HasIndex(x => x.At);
+            e.Property(x => x.Action).HasMaxLength(80);
+            e.Property(x => x.Target).HasMaxLength(200);
+            e.Property(x => x.Details).HasMaxLength(4000);
+        });
 
         b.Entity<ReadingProgress>(e =>
         {

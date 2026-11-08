@@ -50,7 +50,8 @@ public static class MemberEndpoints
                 return Results.Created($"/api/v1/members/{created.Id}", created);
             }
             catch (MemberException ex) { return Invalid(ex); }
-        }).RequireAuthorization(Permissions.MembersWrite);
+        }).RequireAuthorization(Permissions.MembersWrite)
+            .Audited("member.create", details: a => a.OfType<KitapCell.Application.Members.NewMember>().FirstOrDefault() is { } m ? $"{m.DisplayName} ({m.Role})" : null);
 
         g.MapPatch("/{id:int}", async (int id, MemberUpdate body, ClaimsPrincipal actor, MemberService members, CancellationToken ct) =>
         {
@@ -60,13 +61,15 @@ public static class MemberEndpoints
                 return Results.NoContent();
             }
             catch (MemberException ex) { return Invalid(ex); }
-        }).RequireAuthorization(Permissions.MembersWrite);
+        }).RequireAuthorization(Permissions.MembersWrite)
+            .Audited("member.update", details: a => System.Text.Json.JsonSerializer.Serialize(a.OfType<KitapCell.Application.Members.MemberUpdate>().FirstOrDefault()));
 
         g.MapPost("/{id:int}/reset-password", async (int id, MemberService members, CancellationToken ct) =>
         {
             try { return Results.Ok(new { temporaryPassword = await members.ResetPasswordAsync(id, ct) }); }
             catch (MemberException ex) { return Invalid(ex); }
-        }).RequireAuthorization(Permissions.MembersWrite);
+        }).RequireAuthorization(Permissions.MembersWrite)
+            .Audited("member.password.reset");
     }
 
     private static IResult Invalid(MemberException ex) =>

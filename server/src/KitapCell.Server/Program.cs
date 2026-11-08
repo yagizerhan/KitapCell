@@ -1,3 +1,4 @@
+using KitapCell.Server;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using KitapCell.Domain;
@@ -63,6 +64,7 @@ builder.Services.AddRateLimiter(o =>
 
 // ── API ──────────────────────────────────────────────────────────────────────
 builder.Services.AddProblemDetails();
+builder.Services.AddHostedService<HoldExpiryService>();
 builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
@@ -99,6 +101,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError
 });
 app.UseStatusCodePages();
+app.UseKitapCellSecurity();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -120,6 +123,8 @@ api.MapReportEndpoints();
 api.MapCatalogAdminEndpoints();
 api.MapSettingsEndpoints();
 api.MapBackupEndpoints();
+api.MapHoldEndpoints();
+api.MapAuditEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());

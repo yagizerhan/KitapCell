@@ -28,3 +28,16 @@ public sealed record LoanPolicy
     /// <summary>İade edilen kopya ayırtanı kaç gün bekler; sonra sıradakine geçer.</summary>
     public int HoldDays { get; init; } = 3;
 }
+
+/// <summary>Kim, ne zaman, neyi değiştirdi. Silme, rol, ayar, yedek gibi önemli işlemler yazılır.</summary>
+public class AuditLog
+{
+    public long Id { get; set; }
+    public DateTimeOffset At { get; set; }
+    public int? UserId { get; set; }
+    public string? UserName { get; set; }
+    public required string Action { get; set; }
+    public string? Target { get; set; }
+    public string? Details { get; set; }
+    public string? Ip { get; set; }
+}

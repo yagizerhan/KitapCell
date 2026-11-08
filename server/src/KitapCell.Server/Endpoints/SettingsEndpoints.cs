@@ -37,6 +37,7 @@ public static class SettingsEndpoints
             await settings.SetAsync(CatalogEndpoints.GuestAccessKey, body.GuestAccess);
             await settings.SetAsync(SettingsStore.LoanPolicyKey, p);
             return Results.NoContent();
-        });
+        })
+            .Audited("settings.update", details: a => System.Text.Json.JsonSerializer.Serialize(a.OfType<LibrarySettings>().FirstOrDefault()));
     }
 }

@@ -11,11 +11,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Değiştiren her API isteğinde gönderilir. Başka bir site bu özel başlığı CORS ön kontrolü olmadan
+ * ekleyemez; sunucu başlıksız POST/PUT/PATCH/DELETE isteğini reddeder (CSRF koruması).
+ */
+export const csrfHeader = { 'X-KitapCell': '1' } as const
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/v1${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: body === undefined ? csrfHeader : { ...csrfHeader, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
@@ -36,7 +42,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export async function upload(path: string, file: File): Promise<void> {
   const body = new FormData()
   body.append('file', file)
-  const res = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', body })
+  const res = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', headers: csrfHeader, body })
   if (!res.ok) {
     let problem: Problem | null = null
     try { problem = (await res.json()) as Problem } catch { /* gövdesiz */ }

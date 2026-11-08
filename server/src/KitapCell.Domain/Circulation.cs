@@ -78,3 +78,29 @@ public class ReputationEvent
     public int? LoanId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>
+/// Ayırtma (sıra). Kişi bir esere sıraya girer; bir kopya müsait olunca kendisine ayrılır (CopyId, ReadyAt)
+/// ve ExpiresAt'e kadar bekletilir. Ödünç verilince FulfilledLoanId, iptal/süre dolunca CancelledAt dolar.
+/// </summary>
+public class Hold
+{
+    public int Id { get; set; }
+    public int WorkId { get; set; }
+    public Work? Work { get; set; }
+    public int BorrowerId { get; set; }
+    public Borrower? Borrower { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public int? CopyId { get; set; }
+    public Copy? Copy { get; set; }
+    public DateTimeOffset? ReadyAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public int? FulfilledLoanId { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public HoldCancelReason? CancelReason { get; set; }
+
+    public bool IsActive => FulfilledLoanId is null && CancelledAt is null;
+    public bool IsReady => IsActive && ReadyAt is not null;
+}
+
+public enum HoldCancelReason { ByBorrower = 0, ByStaff = 1, Expired = 2 }

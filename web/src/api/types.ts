@@ -86,6 +86,8 @@ export interface WorkDetail {
   ratingCount: number
   editions: EditionDto[]
   categoryId: number
+  holdsWaiting: number
+  me: { hold: HoldDto | null; loanDueAt: string | null } | null
 }
 
 export interface CategoryDto {
@@ -134,6 +136,46 @@ export interface ReturnedItem {
   daysLate: number
   fine: number
   reputationDelta: number
+  holdFor: string | null
+}
+
+// ── Ayırtma ve yenileme ─────────────────────────────────────────────────────
+
+export interface HoldDto {
+  id: number
+  workId: number
+  title: string
+  borrowerId: number
+  borrower: string
+  memberNo: string | null
+  createdAt: string
+  barcode: string | null
+  readyAt: string | null
+  expiresAt: string | null
+  queuePosition: number
+}
+
+export interface MyLoan {
+  id: number
+  workId: number
+  barcode: string
+  title: string
+  loanedAt: string
+  dueAt: string
+  overdue: boolean
+  renewCount: number
+  canRenew: boolean
+  renewBlockedReason: string | null
+}
+
+export interface MyCirculation {
+  borrowerId: number
+  reputation: number
+  maxActiveLoans: number
+  outstandingFines: number
+  loans: MyLoan[]
+  holds: HoldDto[]
+  history: { workId: number; title: string; loanedAt: string; returnedAt: string | null; daysLate: number }[]
 }
 
 export interface TodayReport {

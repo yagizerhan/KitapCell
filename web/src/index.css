@@ -69,8 +69,8 @@
   --color-inverse: var(--inverse-bg);
   --color-inverse-ink: var(--inverse-fg);
   --color-hero: var(--hero);
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-serif: "Literata", Georgia, serif;
+  --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-serif: "Literata Variable", "Literata", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
-import { ApiError } from '../api/client'
+import { ApiError, csrfHeader } from '../api/client'
 import { getProgress, useFileInfo, useMe } from '../api/hooks'
 
 // ── Okuma tercihleri (cihaza özel, tarayıcıda saklanır) ──────────────────────
@@ -70,7 +70,7 @@ function useProgressSaver(fileId: number) {
       method: 'PUT',
       credentials: 'same-origin',
       keepalive,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...csrfHeader, 'Content-Type': 'application/json' },
       body: JSON.stringify({ locator: p.locator, percent: Math.min(1, Math.max(0, p.percent)), deviceLabel: deviceLabel() }),
     }).catch(() => {
       // ağ yoksa bir sonraki değişiklikte tekrar denenir

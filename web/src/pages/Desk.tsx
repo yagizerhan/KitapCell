@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { AlertCircle, ScanBarcode, X } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { getBorrower, scan, useLend, useReturn } from '../api/hooks'
+import { getBorrower, scan, useDeskRenew, useLend, useReturn } from '../api/hooks'
+import { HoldShelf } from '../components/HoldShelf'
 import type { BorrowerSummary, CirculationError, ReturnedItem, ScanResult } from '../api/types'
 import { Button, Card, PageTitle, Pill } from '../components/ui'
 
@@ -25,6 +26,7 @@ export function Desk() {
   const input = useRef<HTMLInputElement>(null)
   const lend = useLend()
   const giveBack = useReturn()
+  const renew = useDeskRenew()
 
   const reset = () => {
     setBorrower(null)
@@ -133,11 +135,22 @@ export function Desk() {
                 {borrower.loans.length > 0 && (
                   <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
                     {borrower.loans.map((l) => (
-                      <li key={l.id} className="flex justify-between gap-3">
-                        <span>{l.title}</span>
+                      <li key={l.id} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 flex-1">{l.title}</span>
                         <span className={l.overdue ? 'font-semibold text-warn' : 'text-muted'}>
                           {l.overdue ? 'Gecikmiş' : `İade: ${dateFmt.format(new Date(l.dueAt))}`}
                         </span>
+                        {!l.overdue && (
+                          <button type="button" disabled={renew.isPending}
+                            onClick={async () => {
+                              try {
+                                await renew.mutateAsync(l.id)
+                                setBorrower(await getBorrower(borrower.id))
+                                setMessage(`"${l.title}" yenilendi.`)
+                              } catch (err) { setMessage(err instanceof Error ? err.message : 'Yenilenemedi.') }
+                            }}
+                            className="h-8 rounded-lg border border-line-strong px-2.5 text-xs font-medium text-ink hover:bg-subtle">Yenile</button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -161,7 +174,8 @@ export function Desk() {
                   <span className="font-serif text-[17px] font-semibold">{b.title}</span>
                   <span className="text-[13px] text-muted">{b.barcode}{b.location ? ` · Raf ${b.location}` : ''}</span>
                 </span>
-                {b.status !== 'available' && mode === 'lend' && <Pill tone="warn">Rafta değil</Pill>}
+                {b.status === 'onHold' && mode === 'lend' && <Pill tone="accent">Ayırtılmış</Pill>}
+                {b.status !== 'available' && b.status !== 'onHold' && mode === 'lend' && <Pill tone="warn">Rafta değil</Pill>}
                 <button
                   type="button"
                   aria-label={`${b.title} listeden çıkar`}
@@ -185,8 +199,8 @@ export function Desk() {
           {returned.length > 0 && (
             <ul className="mx-5 mb-4 list-none p-0 text-sm">
               {returned.map((r) => (
-                <li key={r.barcode} className="flex justify-between gap-3 py-1">
-                  <span>{r.title}</span>
+                <li key={r.barcode} className="flex flex-wrap justify-between gap-3 py-1">
+                  <span>{r.title}{r.holdFor && <span className="ml-2"><Pill tone="accent">Ayırtma rafına: {r.holdFor}</Pill></span>}</span>
                   <span className={r.daysLate > 0 ? 'text-warn' : 'text-ok'}>
                     {r.daysLate > 0 ? `${r.daysLate} gün gecikme · ${r.fine} ₺ · ${r.reputationDelta} puan` : `Zamanında · +${r.reputationDelta} puan`}
                   </span>
@@ -202,6 +216,8 @@ export function Desk() {
           </div>
         </Card>
       </div>
+
+      <HoldShelf />
     </div>
   )
 }

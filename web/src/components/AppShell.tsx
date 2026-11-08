@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, Users, LogOut } from 'lucide-react'
+import { BarChart3, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, User, Users, LogOut } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
@@ -14,6 +14,7 @@ const nav = [
   { to: '/uyeler', label: 'Üyeler', icon: Users, perm: 'members.read' },
   { to: '/raporlar', label: 'Raporlar', icon: BarChart3, perm: 'reports.read' },
   { to: '/ayarlar', label: 'Ayarlar', icon: Settings, perm: 'settings.write' },
+  { to: '/hesabim', label: 'Hesabım', icon: User, perm: null },
 ] as const
 
 export function AppShell() {
@@ -46,7 +47,9 @@ export function AppShell() {
           </span>
         </Link>
         {nav
-          .filter((n) => user.permissions.includes(n.perm))
+          .filter((n) => n.perm === null || user.permissions.includes(n.perm))
+          // Personel olmayanın ana sayfası zaten Hesabım; menüde iki kez görünmesin.
+          .filter((n) => !(n.to === '/hesabim' && !user.permissions.includes('reports.read')))
           .map(({ to, label, icon: Icon }) => (
             <Link
               key={to}

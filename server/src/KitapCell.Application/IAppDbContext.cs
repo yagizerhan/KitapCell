@@ -20,6 +20,8 @@ public interface IAppDbContext
     DbSet<User> Users { get; }
     DbSet<Setting> Settings { get; }
     DbSet<ReadingProgress> ReadingProgress { get; }
+    DbSet<Hold> Holds { get; }
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

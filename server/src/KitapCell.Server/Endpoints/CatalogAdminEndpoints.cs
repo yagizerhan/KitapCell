@@ -21,7 +21,8 @@ public static class CatalogAdminEndpoints
 
         g.MapPut("/works/{id:int}", async (int id, WorkUpdate body, CatalogService catalog, CancellationToken ct) =>
             await Run(async () => { await catalog.UpdateAsync(id, body, ct); return Results.NoContent(); }))
-            .RequireAuthorization(Permissions.CatalogWrite);
+            .RequireAuthorization(Permissions.CatalogWrite)
+            .Audited("catalog.work.update");
 
         g.MapDelete("/works/{id:int}", async (int id, CatalogService catalog, FileStore files, KitapCellDbContext db,
             CancellationToken ct) => await Run(async () =>
@@ -31,19 +32,23 @@ public static class CatalogAdminEndpoints
                     if (!await db.DigitalFiles.AnyAsync(f => f.Sha256 == sha, ct)) files.DeleteIfExists(path);
                 return Results.NoContent();
             }))
-            .RequireAuthorization(Permissions.CatalogDelete);
+            .RequireAuthorization(Permissions.CatalogDelete)
+            .Audited("catalog.work.delete");
 
         g.MapPost("/editions/{id:int}/copies", async (int id, NewCopies body, CatalogService catalog, CancellationToken ct) =>
             await Run(async () => Results.Ok(new { barcodes = await catalog.AddCopiesAsync(id, body.Count, body.Location, ct) })))
-            .RequireAuthorization(Permissions.CatalogWrite);
+            .RequireAuthorization(Permissions.CatalogWrite)
+            .Audited("catalog.copy.add");
 
         g.MapPatch("/copies/{id:int}", async (int id, CopyUpdate body, CatalogService catalog, CancellationToken ct) =>
             await Run(async () => { await catalog.UpdateCopyAsync(id, body, ct); return Results.NoContent(); }))
-            .RequireAuthorization(Permissions.CatalogWrite);
+            .RequireAuthorization(Permissions.CatalogWrite)
+            .Audited("catalog.copy.update", details: a => a.OfType<KitapCell.Application.Catalog.CopyUpdate>().FirstOrDefault()?.Status.ToString());
 
         g.MapDelete("/copies/{id:int}", async (int id, CatalogService catalog, CancellationToken ct) =>
             await Run(async () => Results.Ok(new { deleted = await catalog.DeleteCopyAsync(id, ct) })))
-            .RequireAuthorization(Permissions.CatalogDelete);
+            .RequireAuthorization(Permissions.CatalogDelete)
+            .Audited("catalog.copy.delete");
 
         // Etiket yazdırma için barkodların kitap bilgisi (en fazla 500).
         g.MapGet("/copies/labels", async (string? barcodes, KitapCellDbContext db) =>
@@ -68,7 +73,8 @@ public static class CatalogAdminEndpoints
             db.Categories.Add(cat);
             await db.SaveChangesAsync();
             return Results.Ok(new CategoryDto(cat.Id, cat.Name, cat.Icon, 0));
-        }).RequireAuthorization(Permissions.SettingsWrite);
+        }).RequireAuthorization(Permissions.SettingsWrite)
+            .Audited("category.create", details: a => a.OfType<CategoryInput>().FirstOrDefault()?.Name);
 
         g.MapPatch("/categories/{id:int}", async (int id, CategoryInput body, KitapCellDbContext db) =>
         {
@@ -82,7 +88,8 @@ public static class CatalogAdminEndpoints
             if (body.SortOrder is not null) cat.SortOrder = body.SortOrder.Value;
             await db.SaveChangesAsync();
             return Results.NoContent();
-        }).RequireAuthorization(Permissions.SettingsWrite);
+        }).RequireAuthorization(Permissions.SettingsWrite)
+            .Audited("category.update", details: a => a.OfType<CategoryInput>().FirstOrDefault()?.Name);
 
         g.MapDelete("/categories/{id:int}", async (int id, KitapCellDbContext db) =>
         {
@@ -94,7 +101,8 @@ public static class CatalogAdminEndpoints
             db.Categories.Remove(cat);
             await db.SaveChangesAsync();
             return Results.NoContent();
-        }).RequireAuthorization(Permissions.SettingsWrite);
+        }).RequireAuthorization(Permissions.SettingsWrite)
+            .Audited("category.delete");
     }
 
     private static async Task<IResult> Run(Func<Task<IResult>> action)

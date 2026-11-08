@@ -4,7 +4,7 @@ import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
-  FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow,
+  FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -241,3 +241,29 @@ export const useOverview = (days: number) =>
 
 export const useOverdue = () =>
   useQuery({ queryKey: ['reports', 'overdue'], queryFn: () => api.get<OverdueRow[]>('/reports/overdue') })
+
+// ── Ayırtma ve yenileme ─────────────────────────────────────────────────────
+
+function useCirculationMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['me', 'circulation'] })
+      qc.invalidateQueries({ queryKey: ['holds'] })
+      qc.invalidateQueries({ queryKey: ['work'] })
+      qc.invalidateQueries({ queryKey: ['works'] })
+    },
+  })
+}
+
+export const useMyCirculation = (enabled = true) =>
+  useQuery({ queryKey: ['me', 'circulation'], queryFn: () => api.get<MyCirculation>('/me/circulation'), enabled, retry: false })
+
+export const useRenewMine = () => useCirculationMutation<number>((id) => api.post(`/me/loans/${id}/renew`))
+export const usePlaceMyHold = () => useCirculationMutation<number>((workId) => api.post('/me/holds', { workId }))
+export const useCancelMyHold = () => useCirculationMutation<number>((id) => api.del(`/me/holds/${id}`))
+
+export const useHolds = () => useQuery({ queryKey: ['holds'], queryFn: () => api.get<HoldDto[]>('/holds'), refetchInterval: 60_000 })
+export const useCancelHold = () => useCirculationMutation<number>((id) => api.del(`/holds/${id}`))
+export const useDeskRenew = () => useCirculationMutation<number>((id) => api.post(`/loans/${id}/renew`))

@@ -56,7 +56,8 @@ public static class ReadingEndpoints
             {
                 return Results.Problem(title: ex.Message, statusCode: 400);
             }
-        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery();
+        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery()
+            .Audited("catalog.file.upload");
 
         g.MapDelete("/files/{id:int}", async (int id, KitapCellDbContext db, FileStore files, CancellationToken ct) =>
         {
@@ -68,7 +69,8 @@ public static class ReadingEndpoints
             // Aynı içerik başka baskıda kullanılmıyorsa diskten de sil.
             if (!await db.DigitalFiles.AnyAsync(f => f.Sha256 == row.Sha256, ct)) files.DeleteIfExists(row.RelativePath);
             return Results.NoContent();
-        }).RequireAuthorization(Permissions.CatalogDelete);
+        }).RequireAuthorization(Permissions.CatalogDelete)
+            .Audited("catalog.file.delete");
 
         g.MapGet("/files/{id:int}", async (int id, ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {

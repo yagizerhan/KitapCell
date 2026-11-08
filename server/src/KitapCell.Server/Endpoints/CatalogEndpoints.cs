@@ -27,7 +27,10 @@ public sealed record FileDto(int Id, FileFormat Format, long SizeBytes);
 
 public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnlyList<string> Authors,
     string Category, string? Description, string Language, int? Year, double RatingAvg, int RatingCount,
-    IReadOnlyList<EditionDto> Editions, int CategoryId);
+    IReadOnlyList<EditionDto> Editions, int CategoryId, int HoldsWaiting, MyWorkStatus? Me);
+
+/// <summary>Giriş yapan kişinin bu kitapla ilişkisi: ayırtması ve kendisindeki ödünç.</summary>
+public sealed record MyWorkStatus(HoldDto? Hold, DateTimeOffset? LoanDueAt);
 
 public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
 
@@ -115,6 +118,16 @@ public static class CatalogEndpoints
                 .Where(l => l.ReturnedAt == null && copyIds.Contains(l.CopyId))
                 .ToDictionaryAsync(l => l.CopyId);
 
+            var holdsWaiting = await db.Holds.CountAsync(h => h.WorkId == id && h.CopyId == null && h.FulfilledLoanId == null && h.CancelledAt == null);
+            MyWorkStatus? mine = null;
+            var myBorrower = user.Identity?.IsAuthenticated == true ? await HoldEndpoints.MyBorrowerAsync(user, db) : null;
+            if (myBorrower is not null)
+            {
+                var myHold = (await HoldEndpoints.HoldsAsync(db, h => h.WorkId == id && h.BorrowerId == myBorrower.Id)).FirstOrDefault();
+                var myDue = openLoans.Values.Where(l => l.BorrowerId == myBorrower.Id).Select(l => (DateTimeOffset?)l.DueAt).FirstOrDefault();
+                mine = new MyWorkStatus(myHold, myDue);
+            }
+
             // "Kimde" bilgisi kişisel veridir: sadece üye görme izni olanlara.
             var showBorrower = user.HasClaim(AuthClaims.Permission, Permissions.MembersRead);
             var now = clock.GetUtcNow();
@@ -132,7 +145,7 @@ public static class CatalogEndpoints
                             loan?.IsOverdue(now) ?? false, showBorrower ? loan?.Borrower?.DisplayName : null, c.Note);
                     }).ToList(),
                     e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList(),
-                work.CategoryId));
+                work.CategoryId, holdsWaiting, mine));
         });
 
         // ISBN ile bilgi bul: önce bu kütüphanede var mı, sonra Open Library → Google Books.
@@ -160,7 +173,8 @@ public static class CatalogEndpoints
             {
                 return Results.ValidationProblem(ex.Errors.ToDictionary(), title: "Bilgileri kontrol edin.");
             }
-        }).RequireAuthorization(Permissions.CatalogWrite);
+        }).RequireAuthorization(Permissions.CatalogWrite)
+            .Audited("catalog.work.create", details: a => a.OfType<KitapCell.Application.Catalog.NewBook>().FirstOrDefault()?.Title);
 
         g.MapGet("/editions/{id:int}/cover", async (int id, ClaimsPrincipal user, KitapCellDbContext db,
             SettingsStore settings, ICoverStore covers) =>
@@ -194,7 +208,8 @@ public static class CatalogEndpoints
             {
                 return Results.Problem(title: ex.Message, statusCode: 400);
             }
-        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery();
+        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery()
+            .Audited("catalog.cover.upload");
 
         g.MapGet("/categories", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {

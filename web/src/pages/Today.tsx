@@ -3,6 +3,7 @@ import { ScanBarcode } from 'lucide-react'
 import { useMe, useToday } from '../api/hooks'
 import { Card, Pill } from '../components/ui'
 import { ContinueReading } from '../components/ContinueReading'
+import { Account } from './Account'
 
 const dayFmt = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -12,6 +13,12 @@ function greeting(d: Date) {
 }
 
 export function Today() {
+  const me = useMe()
+  if (me.data && !me.data.permissions.includes('reports.read')) return <Account />
+  return <StaffToday />
+}
+
+function StaffToday() {
   const me = useMe()
   const today = useToday()
   const now = new Date()

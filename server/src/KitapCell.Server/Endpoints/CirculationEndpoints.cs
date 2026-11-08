@@ -20,7 +20,7 @@ public sealed record ScanResult(string Kind, BorrowerSummary? Borrower, ScannedC
 
 public sealed record ScannedCopy(int Id, string Barcode, string Title, CopyStatus Status, string? Location);
 
-public sealed record ReturnedDto(string Barcode, string Title, int DaysLate, decimal Fine, int ReputationDelta);
+public sealed record ReturnedDto(string Barcode, string Title, int DaysLate, decimal Fine, int ReputationDelta, string? HoldFor);
 
 public static class CirculationEndpoints
 {
@@ -80,7 +80,7 @@ public static class CirculationEndpoints
             return Results.Ok(new
             {
                 returned = result.Items.Select(i => new ReturnedDto(i.Loan.Copy!.Barcode,
-                    titles.GetValueOrDefault(i.Loan.Copy!.Barcode, ""), i.DaysLate, i.Fine, i.ReputationDelta)),
+                    titles.GetValueOrDefault(i.Loan.Copy!.Barcode, ""), i.DaysLate, i.Fine, i.ReputationDelta, i.HoldFor)),
                 errors = result.Errors
             });
         });

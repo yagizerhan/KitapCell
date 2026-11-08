@@ -5,6 +5,11 @@ import { RouterProvider } from '@tanstack/react-router'
 import { ApiError } from './api/client'
 import { applyTheme, getTheme } from './components/theme'
 import { router } from './router'
+// Fontlar pakete gömülü: internetsiz ağda da çalışır, dışarıya (Google) istek gitmez.
+import '@fontsource-variable/inter'
+import '@fontsource-variable/literata/opsz.css'
+import '@fontsource-variable/literata/opsz-italic.css'
+import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 
 applyTheme(getTheme())

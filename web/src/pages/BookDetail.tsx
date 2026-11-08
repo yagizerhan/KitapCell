@@ -2,7 +2,7 @@ import { Link, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { ArrowLeft, BookOpenText, Pencil, Plus, Printer, Trash2, Upload } from 'lucide-react'
 import { coverUrl } from '../api/client'
-import { useAddCopies, useDeleteCopy, useDeleteFile, useMe, useUpdateCopy, useUploadCover, useUploadFile, useWork } from '../api/hooks'
+import { useAddCopies, useCancelMyHold, usePlaceMyHold, useDeleteCopy, useDeleteFile, useMe, useUpdateCopy, useUploadCover, useUploadFile, useWork } from '../api/hooks'
 import type { CopyDto, CopyStatus, WorkDetail } from '../api/types'
 import { BookCover, Button, Card, Pill, inputClass } from '../components/ui'
 
@@ -82,6 +82,8 @@ export function BookDetail() {
             <Meta label="Dil" value={w.language === 'tr' ? 'Türkçe' : w.language} />
             <Meta label="ISBN" value={edition?.isbn13} />
           </dl>
+
+          {me.data?.profile === 'institution' && <HoldBox work={w} />}
 
           <DigitalFiles work={w} canWrite={!!me.data?.permissions.includes('catalog.write')} canDelete={!!me.data?.permissions.includes('catalog.delete')} />
 
@@ -292,5 +294,31 @@ function CopyEditRow({ copy, workId, onDone }: { copy: CopyDto; workId: number; 
         <Button variant="ghost" className="h-9 px-2" onClick={onDone}>Vazgeç</Button>
       </td>
     </tr>
+  )
+}
+
+function HoldBox({ work }: { work: WorkDetail }) {
+  const place = usePlaceMyHold()
+  const cancel = useCancelMyHold()
+  const copies = work.editions.flatMap((e) => e.copies).filter((c) => ['available', 'onLoan', 'onHold'].includes(c.status))
+  if (copies.length === 0 || !work.me) return null
+  const hold = work.me.hold
+  const available = copies.some((c) => c.status === 'available')
+
+  let text: React.ReactNode
+  if (work.me.loanDueAt) text = <>Bu kitap sizde; iade tarihi <b>{dateFmt.format(new Date(work.me.loanDueAt))}</b>.</>
+  else if (hold?.readyAt) text = <>Kitabınız ayrıldı ({hold.barcode}). <b>{hold.expiresAt && dateFmt.format(new Date(hold.expiresAt))}</b> tarihine kadar kütüphaneden alın.</>
+  else if (hold) text = <>Sıradasınız: <b>{hold.queuePosition}.</b> Kitap iade edilince size ayrılacak.</>
+  else if (available) text = 'Rafta var. Ayırtırsanız bir kopya sizin için ayrılır.'
+  else text = `Şu an bütün kopyalar ödünçte${work.holdsWaiting > 0 ? `, ${work.holdsWaiting} kişi sırada` : ''}.`
+
+  return (
+    <Card className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <p className="m-0 min-w-0 flex-1 text-sm text-ink-2">{text}</p>
+      {!work.me.loanDueAt && (hold
+        ? <Button disabled={cancel.isPending} onClick={() => { if (confirm('Ayırtma iptal edilsin mi?')) cancel.mutate(hold.id) }}>Ayırtmayı iptal et</Button>
+        : <Button variant="primary" disabled={place.isPending} onClick={() => place.mutate(work.id)}>{available ? 'Ayırt' : 'Sıraya gir'}</Button>)}
+      {(place.error ?? cancel.error) && <p role="alert" className="m-0 w-full text-sm text-warn">{(place.error ?? cancel.error)!.message}</p>}
+    </Card>
   )
 }
