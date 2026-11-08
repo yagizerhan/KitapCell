@@ -141,6 +141,51 @@ export interface TodayReport {
   copies: number
 }
 
+export interface BookMetadata {
+  source: 'manual' | 'openLibrary' | 'googleBooks' | 'importV1'
+  isbn13: string
+  title: string
+  subtitle: string | null
+  authors: string[]
+  publisher: string | null
+  publishedYear: number | null
+  pageCount: number | null
+  description: string | null
+  language: string | null
+  coverUrl: string | null
+}
+
+export interface IsbnLookupResult {
+  isbn13: string
+  existingWorkId: number | null
+  existingTitle: string | null
+  metadata: BookMetadata | null
+}
+
+export interface NewBook {
+  title: string
+  subtitle: string | null
+  authors: string[]
+  categoryId: number
+  description: string | null
+  language: string
+  firstPublishedYear: number | null
+  isbn: string | null
+  publisher: string | null
+  publishedYear: number | null
+  pageCount: number | null
+  copies: number
+  location: string | null
+  source: BookMetadata['source']
+}
+
+export interface CreateBookResult {
+  workId: number
+  editionId: number
+  barcodes: string[]
+  addedToExisting: boolean
+}
+
 export interface Problem {
   title: string
   status: number

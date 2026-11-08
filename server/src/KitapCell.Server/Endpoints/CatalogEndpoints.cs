@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using KitapCell.Application.Catalog;
 using KitapCell.Domain;
 using KitapCell.Infrastructure;
 using KitapCell.Infrastructure.Data;
@@ -29,6 +30,8 @@ public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnl
     IReadOnlyList<EditionDto> Editions);
 
 public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
+
+public sealed record IsbnLookupResult(string Isbn13, int? ExistingWorkId, string? ExistingTitle, BookMetadata? Metadata);
 
 public static class CatalogEndpoints
 {
@@ -120,6 +123,33 @@ public static class CatalogEndpoints
                     }).ToList(),
                     e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList()));
         });
+
+        // ISBN ile bilgi bul: önce bu kütüphanede var mı, sonra Open Library → Google Books.
+        g.MapGet("/lookup/isbn/{isbn}", async (string isbn, KitapCellDbContext db, MetadataLookup lookup, CancellationToken ct) =>
+        {
+            var isbn13 = Isbn.Normalize(isbn);
+            if (isbn13 is null) return Results.Problem(title: "ISBN geçersiz.", statusCode: 400);
+
+            var existing = await db.Editions.AsNoTracking()
+                .Where(e => e.Isbn13 == isbn13)
+                .Select(e => new { e.WorkId, e.Work!.Title })
+                .FirstOrDefaultAsync(ct);
+            var meta = await lookup.LookupAsync(isbn13, ct);
+            return Results.Ok(new IsbnLookupResult(isbn13, existing?.WorkId, existing?.Title, meta));
+        }).RequireAuthorization(Permissions.CatalogWrite);
+
+        g.MapPost("/works", async (NewBook body, CatalogService catalog, CancellationToken ct) =>
+        {
+            try
+            {
+                var result = await catalog.CreateAsync(body, ct);
+                return Results.Created($"/api/v1/works/{result.WorkId}", result);
+            }
+            catch (CatalogValidationException ex)
+            {
+                return Results.ValidationProblem(ex.Errors.ToDictionary(), title: "Bilgileri kontrol edin.");
+            }
+        }).RequireAuthorization(Permissions.CatalogWrite);
 
         g.MapGet("/categories", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {

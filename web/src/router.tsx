@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
 import { AppShell } from './components/AppShell'
+import { AddBook } from './pages/AddBook'
 import { BookDetail } from './pages/BookDetail'
 import { Catalog } from './pages/Catalog'
 import { Desk } from './pages/Desk'
@@ -25,6 +26,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Today }),
     createRoute({ getParentRoute: () => appRoute, path: '/katalog', component: Catalog }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id', component: BookDetail }),
+    createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle', component: AddBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/odunc', component: Desk }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler', component: () => <Soon title="Üyeler" /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: () => <Soon title="Raporlar" /> }),

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Search } from 'lucide-react'
-import { useCategories, useWorks } from '../api/hooks'
+import { Plus, Search } from 'lucide-react'
+import { useCategories, useMe, useWorks } from '../api/hooks'
 import type { Availability } from '../api/types'
 import { BookCover, PageTitle, Pill } from '../components/ui'
 
@@ -18,6 +18,7 @@ export function Catalog() {
   const [categoryId, setCategoryId] = useState<number | undefined>()
   const works = useWorks(q.trim() || undefined, availability, categoryId)
   const categories = useCategories()
+  const me = useMe()
 
   return (
     <div className="flex flex-col gap-5">
@@ -33,7 +34,14 @@ export function Catalog() {
         />
       </label>
 
-      <PageTitle sub={works.data ? `${works.data.total} kitap` : ' '}>Katalog</PageTitle>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle sub={works.data ? `${works.data.total} kitap` : ' '}>Katalog</PageTitle>
+        {me.data?.permissions.includes('catalog.write') && (
+          <Link to="/kitap-ekle" className="inline-flex h-11 items-center gap-2 rounded-[10px] bg-accent px-4.5 text-sm font-semibold text-white no-underline">
+            <Plus size={18} aria-hidden />Kitap ekle
+          </Link>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {filters.map((f) => (

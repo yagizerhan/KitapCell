@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, qs } from './client'
 import type {
-  Availability, BorrowerSummary, CategoryDto, Me, Paged, ReturnedItem, CirculationError,
+  Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
+  ReturnedItem, CirculationError,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
 } from './types'
 
@@ -51,7 +52,21 @@ export const useCategories = () =>
 export const useToday = () =>
   useQuery({ queryKey: ['today'], queryFn: () => api.get<TodayReport>('/reports/today'), refetchInterval: 30_000 })
 
-export const scan = (code: string) => api.get<ScanResult>(`/desk/scan/${encodeURIComponent(code)}`)
+export const lookupIsbn = (isbn: string) =>
+  api.get<IsbnLookupResult>(`/lookup/isbn/${encodeURIComponent(isbn)}`)
+
+export function useCreateBook() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: NewBook) => api.post<CreateBookResult>('/works', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['works'] })
+      qc.invalidateQueries({ queryKey: ['categories'] })
+    },
+  })
+}
+
+export const scan =(code: string) => api.get<ScanResult>(`/desk/scan/${encodeURIComponent(code)}`)
 
 export const getBorrower = (id: number) => api.get<BorrowerSummary>(`/borrowers/${id}`)
 

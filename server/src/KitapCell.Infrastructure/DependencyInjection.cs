@@ -1,5 +1,7 @@
 using KitapCell.Application;
+using KitapCell.Application.Catalog;
 using KitapCell.Application.Circulation;
+using KitapCell.Infrastructure.Metadata;
 using KitapCell.Domain;
 using KitapCell.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
@@ -18,6 +20,18 @@ public static class DependencyInjection
             o.UseSqlite($"Data Source={dataDir.DatabasePath};Cache=Shared;Pooling=True"));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<KitapCellDbContext>());
         services.AddScoped<CirculationService>();
+        services.AddScoped<CatalogService>();
+        services.AddScoped<MetadataLookup>();
+
+        void ConfigureClient(HttpClient c)
+        {
+            c.Timeout = TimeSpan.FromSeconds(8);
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("KitapCell/0.1 (+https://github.com/yagizerhan/KitapCell)");
+        }
+        services.AddHttpClient<OpenLibraryProvider>(ConfigureClient);
+        services.AddHttpClient<GoogleBooksProvider>(ConfigureClient);
+        services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<OpenLibraryProvider>());
+        services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<GoogleBooksProvider>());
         services.AddScoped<SettingsStore>();
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         return services;
