@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { AlertCircle, KeyRound, Plus, Printer, Search, Upload, X } from 'lucide-react'
 import { ApiError } from '../api/client'
@@ -202,11 +202,12 @@ function MemberEditor({ m, canWrite, isAdmin, isSelf }: { m: MemberDetail; canWr
   const [extra, setExtra] = useState<string[]>(m.extraPermissions)
   const [limit, setLimit] = useState(m.maxActiveLoansOverride?.toString() ?? '')
   const [temp, setTemp] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  // "Kaydedildi" sadece kaydedilen değerler değişmediği sürece görünür.
+  const formKey = JSON.stringify([role, status, extra, limit])
+  const [savedKey, setSavedKey] = useState<string | null>(null)
+  const saved = savedKey === formKey
   const c = m.circulation
   const locked = !canWrite || (!isAdmin && (m.role === 'admin' || m.role === 'librarian'))
-
-  useEffect(() => { setSaved(false) }, [role, status, extra, limit])
 
   async function save() {
     await update.mutateAsync({
@@ -215,7 +216,7 @@ function MemberEditor({ m, canWrite, isAdmin, isSelf }: { m: MemberDetail; canWr
       extraPermissions: extra,
       ...(limit.trim() === '' ? { clearMaxActiveLoans: true } : { maxActiveLoans: Number(limit) }),
     })
-    setSaved(true)
+    setSavedKey(formKey)
   }
 
   const overdue = c.loans.filter((l) => l.overdue)

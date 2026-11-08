@@ -1,3 +1,5 @@
+import type { ReadingStatus } from '../api/types'
+
 export const roleLabels: Record<string, string> = {
   admin: 'Yönetici',
   librarian: 'Kütüphaneci',
@@ -13,3 +15,8 @@ export const permissionLabels: Record<string, string> = {
   'members.write': 'Üye ekleyip düzenleyebilir',
   'reports.read': 'Raporları görebilir',
 }
+
+export const statusLabels: Record<ReadingStatus, string> = {
+  wantToRead: 'Okuyacağım', reading: 'Okuyorum', read: 'Okudum', abandoned: 'Bıraktım',
+}
+

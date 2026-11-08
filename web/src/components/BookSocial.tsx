@@ -4,10 +4,7 @@ import { Star } from 'lucide-react'
 import { createBorrower, searchBorrowers, useLend, useReturn, useRemoveShelf, useReviews, useSetShelf } from '../api/hooks'
 import type { BorrowerRow, ReadingStatus, WorkDetail } from '../api/types'
 import { Button, Card, inputClass } from './ui'
-
-export const statusLabels: Record<ReadingStatus, string> = {
-  wantToRead: 'Okuyacağım', reading: 'Okuyorum', read: 'Okudum', abandoned: 'Bıraktım',
-}
+import { statusLabels } from './labels'
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
 

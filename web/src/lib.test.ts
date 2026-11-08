@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { code128 } from './components/barcode'
-import { parseCsv, toMembers } from './pages/MemberImport'
+import { parseCsv, toMembers } from './lib/csv'
 
 describe('parseCsv', () => {
   it('ayırıcıyı ilk satırdan seçer ve tırnaklı alanları okur', () => {

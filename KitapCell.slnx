@@ -2,6 +2,7 @@
   <Folder Name="/server/" />
   <Folder Name="/server/src/">
     <Project Path="server/src/KitapCell.Application/KitapCell.Application.csproj" />
+    <Project Path="server/src/KitapCell.Desktop/KitapCell.Desktop.csproj" />
     <Project Path="server/src/KitapCell.Domain/KitapCell.Domain.csproj" />
     <Project Path="server/src/KitapCell.Infrastructure/KitapCell.Infrastructure.csproj" />
     <Project Path="server/src/KitapCell.Server/KitapCell.Server.csproj" />

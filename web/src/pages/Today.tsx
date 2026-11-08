@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ScanBarcode } from 'lucide-react'
 import { useMe, useToday } from '../api/hooks'
@@ -23,7 +24,7 @@ export function Today() {
 function StaffToday() {
   const me = useMe()
   const today = useToday()
-  const now = new Date()
+  const [now] = useState(() => new Date())
   const t = today.data
   const firstName = me.data?.displayName.split(' ')[0] ?? ''
 
