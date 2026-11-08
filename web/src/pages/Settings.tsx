@@ -6,6 +6,7 @@ import type { GuestAccess, LibrarySettings, LoanPolicy } from '../api/types'
 import { Button, Card, Field, PageTitle, inputClass } from '../components/ui'
 import { BackupSection } from './settings/BackupSection'
 import { AuditSection } from './settings/AuditSection'
+import { NetworkSection } from './settings/NetworkSection'
 
 const guestLabels: Record<GuestAccess, string> = {
   none: 'Kapalı — her şey için giriş gerekir',
@@ -22,6 +23,7 @@ export function Settings() {
       {settings.isError && <p className="text-warn">Ayarlar yüklenemedi: {settings.error.message}</p>}
       {settings.data && <GeneralForm initial={settings.data} />}
       <Categories />
+      <NetworkSection />
       <BackupSection />
       <AuditSection />
     </div>

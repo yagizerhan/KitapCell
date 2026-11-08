@@ -28,6 +28,7 @@ var dataLock = DataDirectoryLock.Acquire(dataDir);
 var restored = BackupService.ApplyPendingRestore(dataDir);
 
 builder.Services.AddKitapCellInfrastructure(dataDir);
+var urlsFromOutside = builder.ApplyServerConfig(dataDir);
 
 // Oturum anahtarları veri klasöründe: yeniden başlatmada kimse oturumdan düşmez.
 builder.Services.AddDataProtection()
@@ -126,6 +127,9 @@ api.MapBackupEndpoints();
 api.MapHoldEndpoints();
 api.MapAuditEndpoints();
 api.MapLibraryEndpoints();
+api.MapNetworkEndpoints(urlsFromOutside);
+
+app.MapOpdsEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());
