@@ -21,6 +21,7 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<ReputationEvent> ReputationEvents => Set<ReputationEvent>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Setting> Settings => Set<Setting>();
+    public DbSet<ReadingProgress> ReadingProgress => Set<ReadingProgress>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -104,5 +105,14 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         });
 
         b.Entity<Setting>(e => e.HasKey(x => x.Key));
+
+        b.Entity<ReadingProgress>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.DigitalFileId });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
+            e.HasOne(x => x.DigitalFile).WithMany().HasForeignKey(x => x.DigitalFileId);
+            e.Property(x => x.Locator).HasMaxLength(2000);
+            e.HasIndex(x => new { x.UserId, x.UpdatedAt });
+        });
     }
 }

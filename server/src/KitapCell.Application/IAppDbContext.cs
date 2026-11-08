@@ -19,6 +19,7 @@ public interface IAppDbContext
     DbSet<ReputationEvent> ReputationEvents { get; }
     DbSet<User> Users { get; }
     DbSet<Setting> Settings { get; }
+    DbSet<ReadingProgress> ReadingProgress { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<CirculationService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<MemberService>();
+        services.AddSingleton<FileStore>();
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<MetadataLookup>();
 

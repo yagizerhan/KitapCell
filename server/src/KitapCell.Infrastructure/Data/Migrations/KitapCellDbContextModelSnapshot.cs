@@ -286,6 +286,43 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.ToTable("Loans");
                 });
 
+            modelBuilder.Entity("KitapCell.Domain.ReadingProgress", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DigitalFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeviceLabel")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("FinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Locator")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Percent")
+                        .HasColumnType("REAL");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "DigitalFileId");
+
+                    b.HasIndex("DigitalFileId");
+
+                    b.HasIndex("UserId", "UpdatedAt");
+
+                    b.ToTable("ReadingProgress");
+                });
+
             modelBuilder.Entity("KitapCell.Domain.ReputationEvent", b =>
                 {
                     b.Property<int>("Id")
@@ -549,6 +586,25 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.Navigation("Borrower");
 
                     b.Navigation("Copy");
+                });
+
+            modelBuilder.Entity("KitapCell.Domain.ReadingProgress", b =>
+                {
+                    b.HasOne("KitapCell.Domain.DigitalFile", "DigitalFile")
+                        .WithMany()
+                        .HasForeignKey("DigitalFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("KitapCell.Domain.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DigitalFile");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("KitapCell.Domain.ReputationEvent", b =>

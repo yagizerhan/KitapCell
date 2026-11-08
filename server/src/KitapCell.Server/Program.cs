@@ -113,6 +113,7 @@ api.MapAuthEndpoints();
 api.MapCatalogEndpoints();
 api.MapCirculationEndpoints();
 api.MapMemberEndpoints();
+api.MapReadingEndpoints();
 api.MapReportEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
