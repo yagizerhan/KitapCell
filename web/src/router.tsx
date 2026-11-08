@@ -1,6 +1,5 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from '@tanstack/react-router'
 import { AppShell } from './components/AppShell'
-import { AddBook } from './pages/AddBook'
 import { BookDetail } from './pages/BookDetail'
 import { Catalog } from './pages/Catalog'
 import { ChangePassword } from './pages/ChangePassword'
@@ -9,15 +8,18 @@ import { Members } from './pages/Members'
 import { Login } from './pages/Login'
 import { Setup } from './pages/Setup'
 import { Today } from './pages/Today'
-import { Reader } from './pages/Reader'
-import { EditBook } from './pages/EditBook'
-import { Labels } from './pages/Labels'
-import { Reports } from './pages/Reports'
-import { Settings } from './pages/Settings'
 import { Account } from './pages/Account'
 import { MyLibrary } from './pages/MyLibrary'
-import { MemberImport } from './pages/MemberImport'
-import { MemberCards } from './pages/MemberCards'
+
+// Az kullanılan ve ağır sayfalar ayrı parça olarak, gerektiğinde yüklenir (PDF.js, QR, yazdırma).
+const Reader = lazyRouteComponent(() => import('./pages/Reader'), 'Reader')
+const Settings = lazyRouteComponent(() => import('./pages/Settings'), 'Settings')
+const Reports = lazyRouteComponent(() => import('./pages/Reports'), 'Reports')
+const Labels = lazyRouteComponent(() => import('./pages/Labels'), 'Labels')
+const MemberCards = lazyRouteComponent(() => import('./pages/MemberCards'), 'MemberCards')
+const MemberImport = lazyRouteComponent(() => import('./pages/MemberImport'), 'MemberImport')
+const EditBook = lazyRouteComponent(() => import('./pages/EditBook'), 'EditBook')
+const AddBook = lazyRouteComponent(() => import('./pages/AddBook'), 'AddBook')
 
 const rootRoute = createRootRoute({ component: Outlet })
 
