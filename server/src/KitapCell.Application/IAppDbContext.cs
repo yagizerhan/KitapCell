@@ -22,6 +22,8 @@ public interface IAppDbContext
     DbSet<ReadingProgress> ReadingProgress { get; }
     DbSet<Hold> Holds { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<UserBook> UserBooks { get; }
+    DbSet<ReadingGoal> ReadingGoals { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

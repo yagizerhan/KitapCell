@@ -371,6 +371,22 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.ToTable("Loans");
                 });
 
+            modelBuilder.Entity("KitapCell.Domain.ReadingGoal", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Target")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "Year");
+
+                    b.ToTable("ReadingGoals");
+                });
+
             modelBuilder.Entity("KitapCell.Domain.ReadingProgress", b =>
                 {
                     b.Property<int>("UserId")
@@ -515,6 +531,42 @@ namespace KitapCell.Infrastructure.Data.Migrations
                         .HasFilter("\"MemberNo\" IS NOT NULL");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("KitapCell.Domain.UserBook", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WorkId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("FinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Rating")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Review")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "WorkId");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.HasIndex("WorkId", "Rating");
+
+                    b.ToTable("UserBooks");
                 });
 
             modelBuilder.Entity("KitapCell.Domain.Work", b =>
@@ -699,6 +751,15 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.Navigation("Copy");
                 });
 
+            modelBuilder.Entity("KitapCell.Domain.ReadingGoal", b =>
+                {
+                    b.HasOne("KitapCell.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("KitapCell.Domain.ReadingProgress", b =>
                 {
                     b.HasOne("KitapCell.Domain.DigitalFile", "DigitalFile")
@@ -727,6 +788,25 @@ namespace KitapCell.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Borrower");
+                });
+
+            modelBuilder.Entity("KitapCell.Domain.UserBook", b =>
+                {
+                    b.HasOne("KitapCell.Domain.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("KitapCell.Domain.Work", "Work")
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Work");
                 });
 
             modelBuilder.Entity("KitapCell.Domain.Work", b =>

@@ -125,6 +125,7 @@ api.MapSettingsEndpoints();
 api.MapBackupEndpoints();
 api.MapHoldEndpoints();
 api.MapAuditEndpoints();
+api.MapLibraryEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());

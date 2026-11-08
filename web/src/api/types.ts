@@ -87,7 +87,7 @@ export interface WorkDetail {
   editions: EditionDto[]
   categoryId: number
   holdsWaiting: number
-  me: { hold: HoldDto | null; loanDueAt: string | null } | null
+  me: { hold: HoldDto | null; loanDueAt: string | null; shelf: { status: ReadingStatus; rating: number | null; review: string | null } | null } | null
 }
 
 export interface CategoryDto {
@@ -396,4 +396,56 @@ export interface OverdueRow {
   loanedAt: string
   dueAt: string
   daysLate: number
+}
+
+// ── Kitaplığım ──────────────────────────────────────────────────────────────
+
+export type ReadingStatus = 'wantToRead' | 'reading' | 'read' | 'abandoned'
+
+export interface MyBook {
+  workId: number
+  title: string
+  authors: string[]
+  coverEditionId: number | null
+  status: ReadingStatus
+  rating: number | null
+  review: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  updatedAt: string
+}
+
+export interface Goal {
+  year: number
+  target: number | null
+  read: number
+}
+
+export interface Review {
+  userName: string
+  rating: number | null
+  review: string | null
+  updatedAt: string
+}
+
+export interface BorrowerRow {
+  id: number
+  displayName: string
+  phone: string | null
+  memberNo: string | null
+  isMember: boolean
+  activeLoans: number
+}
+
+export interface OpenLoan {
+  loanId: number
+  barcode: string
+  workId: number
+  title: string
+  borrowerId: number
+  borrower: string
+  phone: string | null
+  loanedAt: string
+  dueAt: string
+  overdue: boolean
 }

@@ -30,7 +30,9 @@ public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnl
     IReadOnlyList<EditionDto> Editions, int CategoryId, int HoldsWaiting, MyWorkStatus? Me);
 
 /// <summary>Giriş yapan kişinin bu kitapla ilişkisi: ayırtması ve kendisindeki ödünç.</summary>
-public sealed record MyWorkStatus(HoldDto? Hold, DateTimeOffset? LoanDueAt);
+public sealed record MyWorkStatus(HoldDto? Hold, DateTimeOffset? LoanDueAt, MyShelfDto? Shelf);
+
+public sealed record MyShelfDto(ReadingStatus Status, int? Rating, string? Review);
 
 public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
 
@@ -125,7 +127,13 @@ public static class CatalogEndpoints
             {
                 var myHold = (await HoldEndpoints.HoldsAsync(db, h => h.WorkId == id && h.BorrowerId == myBorrower.Id)).FirstOrDefault();
                 var myDue = openLoans.Values.Where(l => l.BorrowerId == myBorrower.Id).Select(l => (DateTimeOffset?)l.DueAt).FirstOrDefault();
-                mine = new MyWorkStatus(myHold, myDue);
+                mine = new MyWorkStatus(myHold, myDue, null);
+            }
+            if (user.UserId() is { } uid)
+            {
+                var shelfRow = await db.UserBooks.AsNoTracking().Where(x => x.UserId == uid && x.WorkId == id)
+                    .Select(x => new MyShelfDto(x.Status, x.Rating, x.Review)).FirstOrDefaultAsync();
+                mine = (mine ?? new MyWorkStatus(null, null, null)) with { Shelf = shelfRow };
             }
 
             // "Kimde" bilgisi kişisel veridir: sadece üye görme izni olanlara.

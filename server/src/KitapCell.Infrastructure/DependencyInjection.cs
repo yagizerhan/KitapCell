@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<CirculationService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<MemberService>();
+        services.AddScoped<KitapCell.Application.Reading.ShelfService>();
         services.AddSingleton<FileStore>();
         services.AddSingleton<BackupService>();
         services.AddHostedService<AutoBackupService>();

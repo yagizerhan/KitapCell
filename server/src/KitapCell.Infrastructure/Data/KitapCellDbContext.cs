@@ -24,6 +24,8 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<ReadingProgress> ReadingProgress => Set<ReadingProgress>();
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<UserBook> UserBooks => Set<UserBook>();
+    public DbSet<ReadingGoal> ReadingGoals => Set<ReadingGoal>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -121,6 +123,22 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.SetNull);
             e.Ignore(x => x.IsActive);
             e.Ignore(x => x.IsReady);
+        });
+
+        b.Entity<UserBook>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.WorkId });
+            e.HasIndex(x => new { x.WorkId, x.Rating });
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.Property(x => x.Review).HasMaxLength(4000);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Work).WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ReadingGoal>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Year });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<AuditLog>(e =>

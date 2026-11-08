@@ -1,0 +1,143 @@
+using System.Security.Claims;
+using KitapCell.Application.Reading;
+using KitapCell.Domain;
+using KitapCell.Infrastructure;
+using KitapCell.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace KitapCell.Server.Endpoints;
+
+public sealed record MyBookDto(int WorkId, string Title, IReadOnlyList<string> Authors, int? CoverEditionId, ReadingStatus Status,
+    int? Rating, string? Review, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset UpdatedAt);
+
+public sealed record GoalDto(int Year, int? Target, int Read);
+
+public sealed record GoalInput(int Year, int Target);
+
+public sealed record ReviewDto(string UserName, int? Rating, string? Review, DateTimeOffset UpdatedAt);
+
+public sealed record BorrowerRow(int Id, string DisplayName, string? Phone, string? MemberNo, bool IsMember, int ActiveLoans);
+
+public sealed record NewBorrower(string DisplayName, string? Phone, string? Note);
+
+public sealed record OpenLoanRow(int LoanId, string Barcode, int WorkId, string Title, int BorrowerId, string Borrower,
+    string? Phone, DateTimeOffset LoanedAt, DateTimeOffset DueAt, bool Overdue);
+
+/// <summary>Kişisel kitaplık (okuma durumu, puan, hedef), yorumlar ve hesabı olmayanlara ödünç ("kime verdim").</summary>
+public static class LibraryEndpoints
+{
+    public static void MapLibraryEndpoints(this RouteGroupBuilder api)
+    {
+        var me = api.MapGroup("/me").WithTags("Kitaplığım").RequireAuthorization();
+
+        me.MapGet("/books", async (ReadingStatus? status, ClaimsPrincipal user, KitapCellDbContext db) =>
+        {
+            var userId = user.UserId()!.Value;
+            var q = db.UserBooks.AsNoTracking().Where(x => x.UserId == userId);
+            if (status is not null) q = q.Where(x => x.Status == status);
+            var rows = await q.OrderByDescending(x => x.UpdatedAt)
+                .Select(x => new MyBookDto(x.WorkId, x.Work!.Title,
+                    x.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    x.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
+                    x.Status, x.Rating, x.Review, x.StartedAt, x.FinishedAt, x.UpdatedAt))
+                .ToListAsync();
+            return Results.Ok(rows);
+        });
+
+        me.MapPut("/books/{workId:int}", async (int workId, ShelfInput body, ClaimsPrincipal user, ShelfService shelf) =>
+        {
+            try
+            {
+                var row = await shelf.SetAsync(user.UserId()!.Value, workId, body);
+                return Results.Ok(new { row.Status, row.Rating, row.StartedAt, row.FinishedAt });
+            }
+            catch (ShelfException ex) { return Results.Problem(title: ex.Message, statusCode: 400); }
+            catch (KeyNotFoundException) { return Results.NotFound(); }
+        });
+
+        me.MapDelete("/books/{workId:int}", async (int workId, ClaimsPrincipal user, ShelfService shelf) =>
+        {
+            await shelf.RemoveAsync(user.UserId()!.Value, workId);
+            return Results.NoContent();
+        });
+
+        me.MapGet("/goal", async (int? year, ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock) =>
+        {
+            var userId = user.UserId()!.Value;
+            var y = year ?? TimeZoneInfo.ConvertTime(clock.GetUtcNow(), clock.LocalTimeZone).Year;
+            var target = await db.ReadingGoals.AsNoTracking().Where(g => g.UserId == userId && g.Year == y)
+                .Select(g => (int?)g.Target).FirstOrDefaultAsync();
+            var finished = await db.UserBooks.AsNoTracking()
+                .Where(x => x.UserId == userId && x.Status == ReadingStatus.Read && x.FinishedAt != null)
+                .Select(x => x.FinishedAt!.Value).ToListAsync();
+            var read = finished.Count(f => TimeZoneInfo.ConvertTime(f, clock.LocalTimeZone).Year == y);
+            return Results.Ok(new GoalDto(y, target, read));
+        });
+
+        me.MapPut("/goal", async (GoalInput body, ClaimsPrincipal user, KitapCellDbContext db) =>
+        {
+            if (body.Target is < 1 or > 1000 || body.Year is < 2000 or > 2100)
+                return Results.Problem(title: "Hedef 1–1000 kitap olmalı.", statusCode: 400);
+            var userId = user.UserId()!.Value;
+            var goal = await db.ReadingGoals.FirstOrDefaultAsync(g => g.UserId == userId && g.Year == body.Year);
+            if (goal is null) db.ReadingGoals.Add(new ReadingGoal { UserId = userId, Year = body.Year, Target = body.Target });
+            else goal.Target = body.Target;
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        });
+
+        // Kitap sayfasındaki puan ve yorumlar (katalog okuyabilen herkes görür).
+        api.MapGet("/works/{id:int}/reviews", async (int id, ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            var canRead = user.HasClaim(AuthClaims.Permission, Permissions.CatalogRead)
+                          || await settings.GetAsync(CatalogEndpoints.GuestAccessKey, GuestAccess.None) >= GuestAccess.Catalog;
+            if (!canRead) return Results.Unauthorized();
+            var rows = await db.UserBooks.AsNoTracking()
+                .Where(x => x.WorkId == id && (x.Review != null || x.Rating != null))
+                .OrderByDescending(x => x.Review != null).ThenByDescending(x => x.UpdatedAt).Take(100)
+                .Select(x => new ReviewDto(x.User!.DisplayName, x.Rating, x.Review, x.UpdatedAt))
+                .ToListAsync();
+            return Results.Ok(rows);
+        }).WithTags("Katalog");
+
+        // ── Ödünç verilen kişiler ve açık ödünçler ───────────────────────────
+        var desk = api.MapGroup("").WithTags("Dolaşım").RequireAuthorization(Permissions.CirculationDesk);
+
+        desk.MapGet("/borrowers", async (string? q, KitapCellDbContext db) =>
+        {
+            var query = db.Borrowers.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var term = q.Trim();
+                query = query.Where(b => EF.Functions.Like(b.DisplayName, $"%{term}%") || (b.User != null && b.User.MemberNo == term));
+            }
+            var rows = await query.OrderBy(b => b.DisplayName).Take(50)
+                .Select(b => new BorrowerRow(b.Id, b.DisplayName, b.Phone, b.User != null ? b.User.MemberNo : null, b.UserId != null,
+                    b.Loans.Count(l => l.ReturnedAt == null)))
+                .ToListAsync();
+            return Results.Ok(rows);
+        });
+
+        // Hesabı olmayan kişi ("Kerem'e verdim"). Kişisel profilin ödünç takibi için.
+        desk.MapPost("/borrowers", async (NewBorrower body, KitapCellDbContext db) =>
+        {
+            var name = body.DisplayName?.Trim();
+            if (string.IsNullOrEmpty(name) || name.Length > 120) return Results.Problem(title: "Ad 1–120 karakter olmalı.", statusCode: 400);
+            var b = new Borrower { DisplayName = name, Phone = string.IsNullOrWhiteSpace(body.Phone) ? null : body.Phone.Trim(), Note = body.Note?.Trim() };
+            db.Borrowers.Add(b);
+            await db.SaveChangesAsync();
+            return Results.Ok(new BorrowerRow(b.Id, b.DisplayName, b.Phone, null, false, 0));
+        }).Audited("borrower.create", details: a => a.OfType<NewBorrower>().FirstOrDefault()?.DisplayName);
+
+        desk.MapGet("/loans/open", async (KitapCellDbContext db, TimeProvider clock) =>
+        {
+            var now = clock.GetUtcNow();
+            var rows = await db.Loans.AsNoTracking().Where(l => l.ReturnedAt == null)
+                .OrderBy(l => l.DueAt)
+                .Select(l => new OpenLoanRow(l.Id, l.Copy!.Barcode, l.Copy.Edition!.WorkId, l.Copy.Edition.Work!.Title,
+                    l.BorrowerId, l.Borrower!.DisplayName, l.Borrower.Phone, l.LoanedAt, l.DueAt, false))
+                .ToListAsync();
+            return Results.Ok(rows.Select(r => r with { Overdue = r.DueAt < now }));
+        });
+    }
+}

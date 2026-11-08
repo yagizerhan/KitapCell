@@ -15,6 +15,7 @@ import { Labels } from './pages/Labels'
 import { Reports } from './pages/Reports'
 import { Settings } from './pages/Settings'
 import { Account } from './pages/Account'
+import { MyLibrary } from './pages/MyLibrary'
 import { MemberImport } from './pages/MemberImport'
 import { MemberCards } from './pages/MemberCards'
 
@@ -33,6 +34,7 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler', component: Members }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler/ice-aktar', component: MemberImport }),
     createRoute({ getParentRoute: () => appRoute, path: '/hesabim', component: Account }),
+    createRoute({ getParentRoute: () => appRoute, path: '/kitapligim', component: MyLibrary }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),
     createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: Settings }),

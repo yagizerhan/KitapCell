@@ -4,7 +4,7 @@ import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
-  FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation,
+  FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation, MyBook, Goal, Review, BorrowerRow, OpenLoan, ReadingStatus,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -267,3 +267,40 @@ export const useCancelMyHold = () => useCirculationMutation<number>((id) => api.
 export const useHolds = () => useQuery({ queryKey: ['holds'], queryFn: () => api.get<HoldDto[]>('/holds'), refetchInterval: 60_000 })
 export const useCancelHold = () => useCirculationMutation<number>((id) => api.del(`/holds/${id}`))
 export const useDeskRenew = () => useCirculationMutation<number>((id) => api.post(`/loans/${id}/renew`))
+
+// ── Kitaplığım ──────────────────────────────────────────────────────────────
+
+function useShelfMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['me', 'books'] })
+      qc.invalidateQueries({ queryKey: ['me', 'goal'] })
+      qc.invalidateQueries({ queryKey: ['work'] })
+      qc.invalidateQueries({ queryKey: ['reviews'] })
+    },
+  })
+}
+
+export const useMyBooks = () => useQuery({ queryKey: ['me', 'books'], queryFn: () => api.get<MyBook[]>('/me/books') })
+
+export const useSetShelf = () =>
+  useShelfMutation<{ workId: number; status: ReadingStatus; rating: number | null; review: string | null }>(
+    ({ workId, ...body }) => api.put(`/me/books/${workId}`, body))
+
+export const useRemoveShelf = () => useShelfMutation<number>((workId) => api.del(`/me/books/${workId}`))
+
+export const useGoal = () => useQuery({ queryKey: ['me', 'goal'], queryFn: () => api.get<Goal>('/me/goal') })
+
+export const useSetGoal = () => useShelfMutation<{ year: number; target: number }>((body) => api.put('/me/goal', body))
+
+export const useReviews = (workId: number) =>
+  useQuery({ queryKey: ['reviews', workId], queryFn: () => api.get<Review[]>(`/works/${workId}/reviews`) })
+
+export const searchBorrowers = (q: string) => api.get<BorrowerRow[]>(`/borrowers${qs({ q })}`)
+
+export const createBorrower = (body: { displayName: string; phone: string | null }) => api.post<BorrowerRow>('/borrowers', body)
+
+export const useOpenLoans = (enabled = true) =>
+  useQuery({ queryKey: ['loans', 'open'], queryFn: () => api.get<OpenLoan[]>('/loans/open'), enabled })

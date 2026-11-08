@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, User, Users, LogOut } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, Home, Library, Moon, Repeat, Settings, Sun, User, Users, LogOut } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
@@ -8,8 +8,9 @@ import { roleLabels } from './labels'
 import { applyTheme, getTheme, type Theme } from './theme'
 
 const nav = [
-  { to: '/', label: 'Bugün', icon: Home, perm: 'reports.read' },
+  { to: '/', label: 'Ana sayfa', icon: Home, perm: 'reports.read' },
   { to: '/katalog', label: 'Katalog', icon: BookOpen, perm: 'catalog.read' },
+  { to: '/kitapligim', label: 'Kitaplığım', icon: BookMarked, perm: null },
   { to: '/odunc', label: 'Ödünç masası', icon: Repeat, perm: 'circulation.desk' },
   { to: '/uyeler', label: 'Üyeler', icon: Users, perm: 'members.read' },
   { to: '/raporlar', label: 'Raporlar', icon: BarChart3, perm: 'reports.read' },
@@ -50,6 +51,9 @@ export function AppShell() {
           .filter((n) => n.perm === null || user.permissions.includes(n.perm))
           // Personel olmayanın ana sayfası zaten Hesabım; menüde iki kez görünmesin.
           .filter((n) => !(n.to === '/hesabim' && !user.permissions.includes('reports.read')))
+          // Kişisel profilde ödünç masası yok: "kime verdim" kitap sayfasından yapılır.
+          .filter((n) => !(user.profile === 'personal' && n.to === '/odunc'))
+          .filter((n) => !(user.profile === 'personal' && (n.to === '/hesabim' || n.to === '/kitapligim')))
           .map(({ to, label, icon: Icon }) => (
             <Link
               key={to}

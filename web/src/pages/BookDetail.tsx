@@ -5,6 +5,7 @@ import { coverUrl } from '../api/client'
 import { useAddCopies, useCancelMyHold, usePlaceMyHold, useDeleteCopy, useDeleteFile, useMe, useUpdateCopy, useUploadCover, useUploadFile, useWork } from '../api/hooks'
 import type { CopyDto, CopyStatus, WorkDetail } from '../api/types'
 import { BookCover, Button, Card, Pill, inputClass } from '../components/ui'
+import { QuickLend, Reviews, ShelfBox, Stars } from '../components/BookSocial'
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' })
 
@@ -72,6 +73,7 @@ export function BookDetail() {
             <h1 className="m-0 font-serif text-[42px] font-semibold leading-tight tracking-[-0.01em]">{w.title}</h1>
             {w.subtitle && <p className="m-0 -mt-1 text-lg text-ink-2">{w.subtitle}</p>}
             <p className="m-0 text-[15px] text-accent-ink">{w.authors.join(', ')}</p>
+            {w.ratingCount > 0 && <span className="flex items-center gap-2 text-sm text-muted"><Stars value={Math.round(w.ratingAvg)} size={15} />{w.ratingAvg.toFixed(1)} · {w.ratingCount} puan</span>}
           </div>
           {w.description && <p className="m-0 max-w-[680px] text-base leading-relaxed text-ink-2">{w.description}</p>}
 
@@ -83,9 +85,13 @@ export function BookDetail() {
             <Meta label="ISBN" value={edition?.isbn13} />
           </dl>
 
+          <ShelfBox key={`${w.id}-${w.me?.shelf?.review ?? ''}`} work={w} />
           {me.data?.profile === 'institution' && <HoldBox work={w} />}
+          {me.data?.profile === 'personal' && me.data.permissions.includes('circulation.desk') && <QuickLend work={w} />}
 
           <DigitalFiles work={w} canWrite={!!me.data?.permissions.includes('catalog.write')} canDelete={!!me.data?.permissions.includes('catalog.delete')} />
+
+          <Reviews work={w} />
 
           <Copies work={w} canWrite={!!me.data?.permissions.includes('catalog.write')} canDelete={!!me.data?.permissions.includes('catalog.delete')} />
         </div>

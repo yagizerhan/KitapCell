@@ -104,11 +104,12 @@ public static class ReadingEndpoints
         }).RequireAuthorization();
 
         g.MapPut("/files/{id:int}/progress", async (int id, ProgressUpdate body, ClaimsPrincipal user, KitapCellDbContext db,
-            TimeProvider clock) =>
+            TimeProvider clock, KitapCell.Application.Reading.ShelfService shelf) =>
         {
             if (string.IsNullOrWhiteSpace(body.Locator) || body.Locator.Length > 2000 || body.Percent is < 0 or > 1)
                 return Results.Problem(title: "Geçersiz konum.", statusCode: 400);
-            if (!await db.DigitalFiles.AnyAsync(f => f.Id == id)) return Results.NotFound();
+            var workId = await db.DigitalFiles.Where(f => f.Id == id).Select(f => (int?)f.Edition!.WorkId).FirstOrDefaultAsync();
+            if (workId is null) return Results.NotFound();
 
             var userId = user.UserId()!.Value;
             var now = clock.GetUtcNow();
@@ -122,8 +123,11 @@ public static class ReadingEndpoints
             p.Percent = body.Percent;
             p.UpdatedAt = now;
             p.DeviceLabel = body.DeviceLabel?.Length > 100 ? body.DeviceLabel[..100] : body.DeviceLabel;
+            var wasNew = p.UpdatedAt == default || p.StartedAt == now;
+            var justFinished = body.Percent >= 0.995 && p.FinishedAt is null;
             p.FinishedAt = body.Percent >= 0.995 ? p.FinishedAt ?? now : null;
             await db.SaveChangesAsync();
+            if (wasNew || justFinished) await shelf.TouchFromReadingAsync(userId, workId.Value, justFinished);
             return Results.NoContent();
         }).RequireAuthorization();
 
