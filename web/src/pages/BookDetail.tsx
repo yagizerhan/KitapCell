@@ -1,6 +1,7 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useWork } from '../api/hooks'
+import { coverUrl } from '../api/client'
+import { useMe, useUploadCover, useWork } from '../api/hooks'
 import type { CopyDto } from '../api/types'
 import { BookCover, Card, Pill } from '../components/ui'
 
@@ -16,6 +17,8 @@ function CopyStatusPill({ copy }: { copy: CopyDto }) {
 export function BookDetail() {
   const { id } = useParams({ strict: false }) as { id: string }
   const work = useWork(Number(id))
+  const me = useMe()
+  const uploadCover = useUploadCover(Number(id))
 
   if (work.isPending) return <p className="text-muted">Yükleniyor…</p>
   if (work.isError) return <p className="text-warn">Kitap bulunamadı.</p>
@@ -35,7 +38,23 @@ export function BookDetail() {
 
       <div className="flex flex-wrap items-start gap-10">
         <div className="flex flex-[0_1_260px] flex-col gap-3">
-          <BookCover title={w.title} author={w.authors[0]} size="lg" />
+          <BookCover title={w.title} author={w.authors[0]} size="lg" src={edition?.hasCover ? `${coverUrl(edition.id)}?v=${uploadCover.submittedAt}` : null} />
+          {edition && me.data?.permissions.includes('catalog.write') && (
+            <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[10px] border border-line-strong bg-surface text-sm font-medium text-ink hover:bg-subtle">
+              {uploadCover.isPending ? 'Yükleniyor…' : edition.hasCover ? 'Kapağı değiştir' : 'Kapak yükle'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) uploadCover.mutate({ editionId: edition.id, file })
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
+          {uploadCover.isError && <p role="alert" className="m-0 text-sm text-warn">{uploadCover.error.message}</p>}
         </div>
 
         <div className="flex min-w-0 flex-[1_1_460px] flex-col gap-5">

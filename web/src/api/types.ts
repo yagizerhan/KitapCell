@@ -48,6 +48,7 @@ export interface WorkListItem {
   copiesAvailable: number
   hasDigital: boolean
   ratingAvg: number
+  coverEditionId: number | null
 }
 
 export interface CopyDto {
@@ -66,6 +67,7 @@ export interface EditionDto {
   publisher: string | null
   publishedYear: number | null
   pageCount: number | null
+  hasCover: boolean
   copies: CopyDto[]
   files: { id: number; format: FileFormat; sizeBytes: number }[]
 }
@@ -177,6 +179,7 @@ export interface NewBook {
   copies: number
   location: string | null
   source: BookMetadata['source']
+  coverUrl: string | null
 }
 
 export interface CreateBookResult {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Plus, Search } from 'lucide-react'
+import { coverUrl } from '../api/client'
 import { useCategories, useMe, useWorks } from '../api/hooks'
 import type { Availability } from '../api/types'
 import { BookCover, PageTitle, Pill } from '../components/ui'
@@ -77,7 +78,7 @@ export function Catalog() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-x-6 gap-y-7">
         {works.data?.items.map((w) => (
           <Link key={w.id} to="/kitap/$id" params={{ id: String(w.id) }} className="flex flex-col gap-2.5 text-ink no-underline">
-            <BookCover title={w.title} author={w.authors[0]} />
+            <BookCover title={w.title} author={w.authors[0]} src={w.coverEditionId ? coverUrl(w.coverEditionId) : null} />
             <div className="flex flex-col gap-1">
               <span className="text-sm font-semibold leading-snug">{w.title}</span>
               <span className="text-[13px] text-muted">{w.authors.join(', ')}</span>

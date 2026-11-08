@@ -17,7 +17,8 @@ public sealed record NewBook(
     int? PageCount,
     int Copies,
     string? Location,
-    MetadataSource Source = MetadataSource.Manual);
+    MetadataSource Source = MetadataSource.Manual,
+    string? CoverUrl = null);
 
 public sealed record CreateBookResult(int WorkId, int EditionId, IReadOnlyList<string> Barcodes, bool AddedToExisting);
 
@@ -27,7 +28,7 @@ public sealed class CatalogValidationException(IReadOnlyDictionary<string, strin
     public IReadOnlyDictionary<string, string[]> Errors { get; } = errors;
 }
 
-public sealed class CatalogService(IAppDbContext db, TimeProvider clock)
+public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverStore? covers = null)
 {
     public const string BarcodePrefix = "KC-";
 
@@ -93,6 +94,14 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock)
 
         var barcodes = await AddCopiesAsync(edition, input.Copies, input.Location, now, ct);
         await db.SaveChangesAsync(ct);
+
+        // Kapak en iyi çaba ile: inmezse kitap otomatik kapakla kalır.
+        if (covers is not null && !string.IsNullOrWhiteSpace(input.CoverUrl))
+        {
+            edition.CoverPath = await covers.DownloadAsync(edition.Id, input.CoverUrl, ct);
+            if (edition.CoverPath is not null) await db.SaveChangesAsync(ct);
+        }
+
         return new CreateBookResult(work.Id, edition.Id, barcodes, AddedToExisting: false);
     }
 

@@ -33,6 +33,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T
 }
 
+export async function upload(path: string, file: File): Promise<void> {
+  const body = new FormData()
+  body.append('file', file)
+  const res = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', body })
+  if (!res.ok) {
+    let problem: Problem | null = null
+    try { problem = (await res.json()) as Problem } catch { /* gövdesiz */ }
+    throw new ApiError(res.status, problem)
+  }
+}
+
+export const coverUrl = (editionId: number) => `/api/v1/editions/${editionId}/cover`
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),

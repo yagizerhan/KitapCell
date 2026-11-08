@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, qs } from './client'
+import { api, qs, upload } from './client'
 import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
@@ -66,7 +66,18 @@ export function useCreateBook() {
   })
 }
 
-export const scan =(code: string) => api.get<ScanResult>(`/desk/scan/${encodeURIComponent(code)}`)
+export function useUploadCover(workId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ editionId, file }: { editionId: number; file: File }) => upload(`/editions/${editionId}/cover`, file),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['work', workId] })
+      qc.invalidateQueries({ queryKey: ['works'] })
+    },
+  })
+}
+
+export const scan = (code: string) => api.get<ScanResult>(`/desk/scan/${encodeURIComponent(code)}`)
 
 export const getBorrower = (id: number) => api.get<BorrowerSummary>(`/borrowers/${id}`)
 

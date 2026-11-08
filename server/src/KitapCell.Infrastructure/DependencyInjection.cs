@@ -33,6 +33,7 @@ public static class DependencyInjection
         }
         services.AddHttpClient<OpenLibraryProvider>(ConfigureClient);
         services.AddHttpClient<GoogleBooksProvider>(ConfigureClient);
+        services.AddHttpClient<ICoverStore, CoverStore>(ConfigureClient);
         services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<OpenLibraryProvider>());
         services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<GoogleBooksProvider>());
         services.AddScoped<SettingsStore>();

@@ -52,7 +52,17 @@ function hash(s: string): number {
 }
 
 /** Kapak görseli yoksa adı ve yazarıyla üretilen düz renkli kapak. */
-export function BookCover({ title, author, size = 'md' }: { title: string; author?: string; size?: 'sm' | 'md' | 'lg' }) {
+export function BookCover({ title, author, size = 'md', src }: { title: string; author?: string; size?: 'sm' | 'md' | 'lg'; src?: string | null }) {
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        className="aspect-[2/3] w-full rounded-md bg-subtle object-cover shadow-[0_1px_2px_rgba(20,24,30,.12),0_6px_16px_rgba(20,24,30,.10)]"
+      />
+    )
+  }
   const bg = coverColors[hash(title) % coverColors.length]
   const text = size === 'lg' ? 'text-[28px]' : size === 'sm' ? 'text-xs' : 'text-[17px]'
   return (

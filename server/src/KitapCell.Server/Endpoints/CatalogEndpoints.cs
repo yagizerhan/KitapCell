@@ -13,14 +13,14 @@ public enum AvailabilityFilter { Any, Available, OnLoan, Digital }
 
 public sealed record WorkListItem(
     int Id, string Title, IReadOnlyList<string> Authors, string Category, int? Year,
-    int CopiesTotal, int CopiesAvailable, bool HasDigital, double RatingAvg);
+    int CopiesTotal, int CopiesAvailable, bool HasDigital, double RatingAvg, int? CoverEditionId);
 
 public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
 public sealed record CopyDto(int Id, string Barcode, string? Location, CopyStatus Status,
     DateTimeOffset? DueAt, bool Overdue, string? Borrower);
 
-public sealed record EditionDto(int Id, string? Isbn13, string? Publisher, int? PublishedYear, int? PageCount,
+public sealed record EditionDto(int Id, string? Isbn13, string? Publisher, int? PublishedYear, int? PageCount, bool HasCover,
     IReadOnlyList<CopyDto> Copies, IReadOnlyList<FileDto> Files);
 
 public sealed record FileDto(int Id, FileFormat Format, long SizeBytes);
@@ -90,7 +90,8 @@ public static class CatalogEndpoints
                     w.Editions.SelectMany(e => e.Copies).Count(c => c.Status != CopyStatus.Withdrawn),
                     w.Editions.SelectMany(e => e.Copies).Count(c => c.Status == CopyStatus.Available),
                     w.Editions.Any(e => e.Files.Any()),
-                    w.RatingAvg))
+                    w.RatingAvg,
+                    w.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault()))
                 .ToListAsync();
 
             return Results.Ok(new Paged<WorkListItem>(items, total, p, size));
@@ -123,7 +124,7 @@ public static class CatalogEndpoints
                 work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
                 work.Category!.Name, work.Description, work.Language, work.FirstPublishedYear,
                 work.RatingAvg, work.RatingCount,
-                work.Editions.Select(e => new EditionDto(e.Id, e.Isbn13, e.Publisher, e.PublishedYear, e.PageCount,
+                work.Editions.Select(e => new EditionDto(e.Id, e.Isbn13, e.Publisher, e.PublishedYear, e.PageCount, e.CoverPath != null,
                     e.Copies.OrderBy(c => c.Barcode).Select(c =>
                     {
                         openLoans.TryGetValue(c.Id, out var loan);
@@ -159,6 +160,40 @@ public static class CatalogEndpoints
                 return Results.ValidationProblem(ex.Errors.ToDictionary(), title: "Bilgileri kontrol edin.");
             }
         }).RequireAuthorization(Permissions.CatalogWrite);
+
+        g.MapGet("/editions/{id:int}/cover", async (int id, ClaimsPrincipal user, KitapCellDbContext db,
+            SettingsStore settings, ICoverStore covers) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var path = await db.Editions.AsNoTracking().Where(e => e.Id == id).Select(e => e.CoverPath).FirstOrDefaultAsync();
+            var full = covers.Resolve(path);
+            if (full is null) return Results.NotFound();
+            var info = new FileInfo(full);
+            var type = info.Extension switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+            return Results.File(full, type, lastModified: info.LastWriteTimeUtc,
+                entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\""));
+        });
+
+        // Kapak yükleme. Çerez SameSite=Lax olduğu için başka siteden POST gelemez; bu yüzden
+        // form antiforgery jetonu kapatıldı (API JSON tabanlı, sayfa formu yok).
+        g.MapPost("/editions/{id:int}/cover", async (int id, IFormFile file, KitapCellDbContext db, ICoverStore covers,
+            CancellationToken ct) =>
+        {
+            var edition = await db.Editions.FirstOrDefaultAsync(e => e.Id == id, ct);
+            if (edition is null) return Results.NotFound();
+            if (file.Length > CoverStore.MaxBytes) return Results.Problem(title: "Kapak en fazla 5 MB olabilir.", statusCode: 413);
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                edition.CoverPath = await covers.SaveAsync(id, stream, file.ContentType, ct);
+                await db.SaveChangesAsync(ct);
+                return Results.NoContent();
+            }
+            catch (InvalidDataException ex)
+            {
+                return Results.Problem(title: ex.Message, statusCode: 400);
+            }
+        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery();
 
         g.MapGet("/categories", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {

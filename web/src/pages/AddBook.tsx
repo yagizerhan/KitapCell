@@ -11,7 +11,7 @@ type Form = Omit<NewBook, 'authors' | 'categoryId'> & { authors: string; categor
 const empty: Form = {
   title: '', subtitle: null, authors: '', categoryId: '', description: null, language: 'tr',
   firstPublishedYear: null, isbn: null, publisher: null, publishedYear: null, pageCount: null,
-  copies: 1, location: null, source: 'manual',
+  copies: 1, location: null, source: 'manual', coverUrl: null,
 }
 
 const sourceLabel: Record<BookMetadata['source'], string> = {
@@ -53,6 +53,7 @@ export function AddBook() {
         description: m?.description ?? null,
         language: m?.language ?? 'tr',
         source: m?.source ?? 'manual',
+        coverUrl: m?.coverUrl ?? null,
       })
       setLookupState({
         busy: false,
@@ -115,7 +116,8 @@ export function AddBook() {
             </div>
             <div className="flex flex-wrap gap-6">
               <div className="w-[180px] flex-none">
-                <BookCover title={form.title || 'Kitap adı'} author={form.authors.split(',')[0]} />
+                <BookCover title={form.title || 'Kitap adı'} author={form.authors.split(',')[0]} src={form.coverUrl} />
+                {form.coverUrl && <p className="m-0 mt-2 text-center text-xs text-muted">Kapak kaydedince indirilecek</p>}
               </div>
               <div className="grid flex-[1_1_420px] content-start gap-x-4 gap-y-3.5 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
                 <div className="col-span-full">
