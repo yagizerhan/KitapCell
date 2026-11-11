@@ -202,7 +202,7 @@ public static class PersonalEndpoints
                 .Select(x => new
                 {
                     x.WorkId, x.Work!.Title, x.Status, x.Rating, x.Review, x.StartedAt, x.FinishedAt, x.UpdatedAt,
-                    Authors = x.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    Authors = Work.SplitAuthors(x.Work.AuthorNames),
                     Isbn = x.Work.Editions.Where(e => e.Isbn13 != null).Select(e => e.Isbn13).FirstOrDefault(),
                     Publisher = x.Work.Editions.Select(e => e.Publisher).FirstOrDefault(),
                     Pages = x.Work.Editions.Max(e => e.PageCount),
@@ -299,7 +299,7 @@ public static class PersonalEndpoints
             {
                 a.Id, a.DigitalFileId, a.Kind, a.Locator, a.Text, a.Note, a.Color, a.Percent, a.CreatedAt, a.UpdatedAt,
                 a.DigitalFile!.Edition!.WorkId, a.DigitalFile.Edition.Work!.Title,
-                Authors = a.DigitalFile.Edition.Work.Authors.OrderBy(x => x.Position).Select(x => x.Author!.Name).ToList(),
+                Authors = Work.SplitAuthors(a.DigitalFile.Edition.Work.AuthorNames),
                 Cover = a.DigitalFile.Edition.CoverPath != null ? (int?)a.DigitalFile.EditionId : null
             }).ToListAsync();
             var groups = rows.GroupBy(r => r.WorkId).Select(g => new MyAnnotationGroup(g.Key, g.First().Title, g.First().Authors, g.First().Cover,
@@ -381,9 +381,14 @@ public static class PersonalEndpoints
             {
                 r.WorkId, r.StartedAt, r.FinishedAt, r.Abandoned, r.Format, r.Work!.Title, Category = r.Work.Category!.Name,
                 r.Work.Language, Pages = r.Work.Editions.Max(e => e.PageCount),
-                Cover = r.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
-                Authors = r.Work.Authors.Where(a => a.Role == AuthorRole.Author).Select(a => new { a.AuthorId, a.Author!.Name }).ToList()
+                Cover = r.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault()
             }).ToListAsync();
+        // Yazarlar ayrı ve düz bir sorguyla (iç içe koleksiyon, bütün yazar tablosunu kuran alt sorguya dönüşüyordu).
+        var readWorkIds = reads.Select(r => r.WorkId).Distinct().ToList();
+        var authorsByWork = (await db.WorkAuthors.AsNoTracking()
+                .Where(a => readWorkIds.Contains(a.WorkId) && a.Role == AuthorRole.Author)
+                .Select(a => new { a.WorkId, a.AuthorId, a.Author!.Name }).ToListAsync())
+            .GroupBy(a => a.WorkId).ToDictionary(g => g.Key, g => g.Select(a => new { a.AuthorId, a.Name }).ToList());
         int? Year(DateTimeOffset? d) => d is null ? null : TimeZoneInfo.ConvertTime(d.Value, zone).Year;
         var years = reads.Select(r => Year(r.FinishedAt)).Where(y => y is not null).Select(y => y!.Value).Distinct().OrderDescending().ToList();
         var finished = reads.Where(r => r.FinishedAt is not null && !r.Abandoned && (year is null || Year(r.FinishedAt) == year)).ToList();
@@ -432,7 +437,7 @@ public static class PersonalEndpoints
             ratings.Count == 0 ? null : Math.Round(ratings.Average() / 2.0, 2), rereads, abandoned,
             durations.Count == 0 ? null : Math.Round(durations.Average(), 1), months,
             finished.GroupBy(r => r.Category).Select(g => new CountItem(g.Key, g.Count())).OrderByDescending(c => c.Count).Take(12).ToList(),
-            finished.SelectMany(r => r.Authors).GroupBy(a => a.AuthorId)
+            finished.SelectMany(r => authorsByWork.GetValueOrDefault(r.WorkId) ?? []).GroupBy(a => a.AuthorId)
                 .Select(g => new CountItem(g.First().Name, g.Count(), g.Key)).OrderByDescending(c => c.Count).ThenBy(c => c.Name, StringComparer.Create(Tr, false)).Take(10).ToList(),
             Enumerable.Range(1, 10).Reverse().Select(h => new CountItem((h / 2.0).ToString("0.#", Tr), ratings.Count(r => r == h))).ToList(),
             finished.GroupBy(r => r.Format).Select(g => new CountItem(g.Key switch

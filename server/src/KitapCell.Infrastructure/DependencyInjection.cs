@@ -17,8 +17,11 @@ public static class DependencyInjection
     {
         services.AddSingleton(dataDir);
         services.AddSingleton(TimeProvider.System);
-        services.AddDbContext<KitapCellDbContext>(o =>
-            o.UseSqlite($"Data Source={dataDir.DatabasePath};Cache=Shared;Pooling=True"));
+        // Cache=Shared kullanılmaz: paylaşılan önbellek bütün bağlantıları tek kilide bağlar ve eşzamanlı okumaları
+        // sıraya sokar; WAL kipinde her bağlantının kendi önbelleğiyle okumalar paralel yürür.
+        services.AddDbContext<KitapCellDbContext>(o => o
+            .UseSqlite($"Data Source={dataDir.DatabasePath};Pooling=True;Default Timeout=30")
+            .AddInterceptors(new SqlitePragmas()));
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<KitapCellDbContext>());
         services.AddScoped<CirculationService>();
         services.AddScoped<CatalogService>();

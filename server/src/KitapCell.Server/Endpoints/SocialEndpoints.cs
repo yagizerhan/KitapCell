@@ -211,7 +211,7 @@ public static class SocialEndpoints
         var rows = await query.Select(a => new
         {
             a.Id, a.UserId, UserName = a.User!.DisplayName, a.Kind, a.WorkId, Title = a.Work != null ? a.Work.Title : null,
-            Authors = a.Work != null ? a.Work.Authors.OrderBy(x => x.Position).Select(x => x.Author!.Name).ToList() : new List<string>(),
+            Authors = Work.SplitAuthors(a.Work != null ? a.Work.AuthorNames : null),
             Cover = a.Work != null ? a.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault() : null,
             a.BookListId, ListName = db.BookLists.Where(l => l.Id == a.BookListId).Select(l => l.Name).FirstOrDefault(),
             a.TargetUserId, TargetName = db.Users.Where(u => u.Id == a.TargetUserId).Select(u => u.DisplayName).FirstOrDefault(),
@@ -238,11 +238,16 @@ public sealed class NotificationScanService(IServiceScopeFactory scopes, ILogger
             {
                 using var scope = scopes.CreateScope();
                 var notes = scope.ServiceProvider.GetRequiredService<NotificationService>();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 var n = await notes.ScanCirculationAsync(stoppingToken);
-                if (n > 0) log.LogInformation("{Count} ödünç bildirimi yazıldı", n);
+                if (n > 0 || sw.ElapsedMilliseconds > 500)
+                    log.LogInformation("Ödünç bildirimi taraması: {Count} yeni, {Ms} ms", n, sw.ElapsedMilliseconds);
                 if (DateTime.UtcNow - lastPrune > TimeSpan.FromDays(1))
                 {
                     await notes.PruneAsync(stoppingToken);
+                    // Sorgu planlayıcısının istatistiklerini günde bir tazele (SQLite önerisi; ucuz).
+                    var db = scope.ServiceProvider.GetRequiredService<KitapCellDbContext>();
+                    await db.Database.ExecuteSqlRawAsync("PRAGMA optimize;", stoppingToken);
                     lastPrune = DateTime.UtcNow;
                 }
             }

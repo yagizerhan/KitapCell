@@ -44,7 +44,7 @@ public static class LibraryEndpoints
             if (status is not null) q = q.Where(x => x.Status == status);
             var rows = await q.OrderByDescending(x => x.UpdatedAt)
                 .Select(x => new MyBookDto(x.WorkId, x.Work!.Title,
-                    x.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    Work.SplitAuthors(x.Work.AuthorNames),
                     x.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
                     x.Status, x.Rating / 2.0, x.Review, x.StartedAt, x.FinishedAt, x.UpdatedAt,
                     x.Work.Editions.Max(e => e.PageCount),

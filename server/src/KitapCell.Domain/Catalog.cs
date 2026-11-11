@@ -17,6 +17,13 @@ public class Work
     public int? FirstPublishedYear { get; set; }
     /// <summary>Ad, alt başlık, özgün ad ve yazarların <see cref="TextFold"/> ile sadeleştirilmiş hâli.</summary>
     public string SearchText { get; set; } = "";
+    /// <summary>
+    /// Yazar adları sırasıyla, satır sonuyla ayrılmış. Listelerde yazarları WorkAuthors+Authors birleştirmesi olmadan
+    /// göstermek için (EF o birleştirmeyi her sorguda bütün tablo üzerinden kuruyordu: liste başına ~16 ms).
+    /// </summary>
+    public string AuthorNames { get; set; } = "";
+    /// <summary>İlk yazarın sıralama adı ("yazara göre" sıralama için).</summary>
+    public string? AuthorSort { get; set; }
     public double RatingAvg { get; set; }
     public int RatingCount { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -26,13 +33,23 @@ public class Work
     public List<Edition> Editions { get; set; } = [];
     public List<WorkTag> Tags { get; set; } = [];
 
-    /// <summary>Yazarlar yüklüyken çağrılır; arama metnini yeniler.</summary>
-    public void RefreshSearchText() =>
+    public static IReadOnlyList<string> SplitAuthors(string? names) =>
+        string.IsNullOrEmpty(names) ? [] : names.Split('\n');
+
+    public static string? FirstAuthor(string? names) => string.IsNullOrEmpty(names) ? null : names.Split('\n')[0];
+
+    /// <summary>Yazarlar (Author ile) yüklüyken çağrılır; arama metnini ve yazar alanlarını yeniler.</summary>
+    public void RefreshSearchText()
+    {
+        var ordered = Authors.OrderBy(a => a.Position).Where(a => a.Author is not null).ToList();
+        AuthorNames = string.Join('\n', ordered.Select(a => a.Author!.Name));
+        AuthorSort = ordered.FirstOrDefault()?.Author!.SortName;
         SearchText = TextFold.Fold(string.Join(' ',
             new[] { Title, Subtitle, OriginalTitle, Series?.Name }
                 .Concat(Authors.Select(a => a.Author?.Name))
                 .Concat(Tags.Select(t => t.Tag?.Name))
                 .Where(s => !string.IsNullOrWhiteSpace(s))));
+    }
 }
 
 public enum AuthorRole { Author = 0, Translator = 1, Editor = 2, Illustrator = 3 }

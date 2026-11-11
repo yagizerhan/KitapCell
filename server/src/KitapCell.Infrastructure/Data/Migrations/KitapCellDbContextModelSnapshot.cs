@@ -356,7 +356,7 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.HasIndex("Barcode")
                         .IsUnique();
 
-                    b.HasIndex("EditionId");
+                    b.HasIndex("EditionId", "Status");
 
                     b.ToTable("Copies");
                 });
@@ -616,6 +616,10 @@ namespace KitapCell.Infrastructure.Data.Migrations
                         .HasDatabaseName("IX_Loans_OpenCopy")
                         .HasFilter("\"ReturnedAt\" IS NULL");
 
+                    b.HasIndex("LoanedAt");
+
+                    b.HasIndex("ReturnedAt");
+
                     b.HasIndex("BorrowerId", "ReturnedAt");
 
                     b.ToTable("Loans");
@@ -665,6 +669,8 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.HasIndex("UserId", "Key")
                         .IsUnique()
                         .HasFilter("\"Key\" IS NOT NULL");
+
+                    b.HasIndex("UserId", "ReadAt");
 
                     b.ToTable("Notifications");
                 });
@@ -997,6 +1003,14 @@ namespace KitapCell.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AuthorNames")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorSort")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CategoryId")
                         .HasColumnType("INTEGER");
 
@@ -1046,7 +1060,13 @@ namespace KitapCell.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AuthorSort");
+
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("SearchText");
 
                     b.HasIndex("Title");
 

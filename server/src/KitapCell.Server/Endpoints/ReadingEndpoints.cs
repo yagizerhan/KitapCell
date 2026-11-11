@@ -80,7 +80,7 @@ public static class ReadingEndpoints
             var f = await db.DigitalFiles.AsNoTracking()
                 .Where(x => x.Id == id)
                 .Select(x => new FileInfoDto(x.Id, x.Format, x.SizeBytes, x.Edition!.WorkId, x.Edition.Work!.Title,
-                    x.Edition.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList()))
+                    Work.SplitAuthors(x.Edition.Work.AuthorNames)))
                 .FirstOrDefaultAsync();
             return f is null ? Results.NotFound() : Results.Ok(f);
         });
@@ -153,7 +153,7 @@ public static class ReadingEndpoints
                 .Take(12)
                 .Select(p => new ReadingItem(p.DigitalFileId, p.DigitalFile!.Format, p.DigitalFile.Edition!.WorkId,
                     p.DigitalFile.Edition.Work!.Title,
-                    p.DigitalFile.Edition.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    Work.SplitAuthors(p.DigitalFile.Edition.Work.AuthorNames),
                     p.DigitalFile.EditionId, p.DigitalFile.Edition.CoverPath != null, p.Percent, p.UpdatedAt))
                 .ToListAsync();
             return Results.Ok(items);

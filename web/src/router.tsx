@@ -3,18 +3,23 @@ import { AppShell } from './components/AppShell'
 import { BookDetail } from './pages/BookDetail'
 import { Catalog, validateCatalogSearch } from './pages/Catalog'
 import { ChangePassword } from './pages/ChangePassword'
-import { Desk } from './pages/Desk'
-import { Members } from './pages/Members'
 import { Login } from './pages/Login'
-import { Setup } from './pages/Setup'
 import { Today } from './pages/Today'
-import { Account } from './pages/Account'
-import { MyLibrary } from './pages/MyLibrary'
-import { ListDetail, Lists } from './pages/Lists'
-import { MyNotes } from './pages/MyNotes'
-import { AuthorPage } from './pages/Author'
-import { Notifications } from './pages/Notifications'
-import { Feed, ProfilePage } from './pages/Feed'
+
+// Sık açılan ilk ekranlar (katalog, kitap, ana sayfa, giriş) ana pakette; diğerleri gerektiğinde yüklenir.
+const lazy = (load: () => Promise<Record<string, unknown>>, name: string) => lazyRouteComponent(load as never, name as never)
+const Desk = lazy(() => import('./pages/Desk'), 'Desk')
+const Members = lazy(() => import('./pages/Members'), 'Members')
+const Setup = lazy(() => import('./pages/Setup'), 'Setup')
+const Account = lazy(() => import('./pages/Account'), 'Account')
+const MyLibrary = lazy(() => import('./pages/MyLibrary'), 'MyLibrary')
+const Lists = lazy(() => import('./pages/Lists'), 'Lists')
+const ListDetail = lazy(() => import('./pages/Lists'), 'ListDetail')
+const MyNotes = lazy(() => import('./pages/MyNotes'), 'MyNotes')
+const AuthorPage = lazy(() => import('./pages/Author'), 'AuthorPage')
+const Notifications = lazy(() => import('./pages/Notifications'), 'Notifications')
+const Feed = lazy(() => import('./pages/Feed'), 'Feed')
+const ProfilePage = lazy(() => import('./pages/Feed'), 'ProfilePage')
 
 // Az kullanılan ve ağır sayfalar ayrı parça olarak, gerektiğinde yüklenir (PDF.js, QR, yazdırma).
 const Reader = lazyRouteComponent(() => import('./pages/Reader'), 'Reader')

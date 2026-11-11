@@ -117,13 +117,13 @@ public sealed class LibraryImportService(IAppDbContext db, CatalogService catalo
         var titleKey = TextFold.Fold(row.Title);
         if (titleKey.Length == 0) return null;
         var candidates = await db.Works.Where(w => w.SearchText.StartsWith(titleKey))
-            .Select(w => new { w.Id, w.Title, Authors = w.Authors.Select(a => a.Author!.Name).ToList() })
+            .Select(w => new { w.Id, w.Title, w.AuthorNames })
             .Take(20).ToListAsync(ct);
         var author = row.Authors?.FirstOrDefault();
         var authorKey = author is null ? null : TextFold.Fold(author).Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         return candidates
             .Where(c => TextFold.Fold(c.Title) == titleKey)
-            .Where(c => authorKey is null || c.Authors.Count == 0 || c.Authors.Any(a => TextFold.Fold(a).Contains(authorKey)))
+            .Where(c => authorKey is null || c.AuthorNames.Length == 0 || TextFold.Fold(c.AuthorNames).Contains(authorKey))
             .Select(c => (int?)c.Id).FirstOrDefault();
     }
 }

@@ -63,6 +63,20 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
 });
 
+// ── Sıkıştırma ───────────────────────────────────────────────────────────────
+// Arayüz paketleri (JS/CSS) ~4 kat küçülür; telefonda Wi-Fi üzerinden ilk açılış hızlanır. JSON yanıtları sıkıştırılmaz:
+// küçükler (yerel ağda kazanç yok) ve HTTPS'te gizli bilgi taşıyan yanıtların sıkıştırılması (BREACH) önerilmez.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+    o.MimeTypes = ["text/html", "text/css", "text/javascript", "application/javascript", "image/svg+xml",
+        "application/manifest+json", "application/xml", "application/atom+xml", "text/csv", "text/markdown"];
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+
 // ── API ──────────────────────────────────────────────────────────────────────
 builder.Services.AddProblemDetails();
 builder.Services.AddHostedService<HoldExpiryService>();
@@ -105,8 +119,16 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 app.UseKitapCellSecurity();
 
+app.UseResponseCompression();
+// Vite çıktısındaki /assets dosyalarının adı içerik özetini taşır: bir yıl önbellekte kalabilir, hiç yeniden sorulmaz.
+// index.html ve diğerleri her açılışta doğrulanır (304), böylece yeni sürüm hemen gelir.
+var staticFiles = new StaticFileOptions
+{
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
+        ctx.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache"
+};
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(staticFiles);
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -138,7 +160,7 @@ app.MapKosyncEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", staticFiles);
 
 app.Logger.LogInformation("KitapCell veri klasörü: {DataDir}", dataDir.Root);
 if (restored) app.Logger.LogWarning("Yedek geri yüklendi; önceki veriler backups/before-restore-* klasöründe.");

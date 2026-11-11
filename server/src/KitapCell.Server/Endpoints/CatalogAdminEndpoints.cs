@@ -73,7 +73,7 @@ public static class CatalogAdminEndpoints
                 .Select(c => c.ToUpperInvariant()).Distinct().Take(500).ToList();
             var rows = await db.Copies.AsNoTracking().Where(c => codes.Contains(c.Barcode))
                 .Select(c => new CopyLabel(c.Barcode, c.Edition!.Work!.Title,
-                    c.Edition.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).FirstOrDefault(), c.Location))
+                    Work.FirstAuthor(c.Edition.Work.AuthorNames), c.Location))
                 .ToListAsync();
             return Results.Ok(rows.OrderBy(r => codes.IndexOf(r.Barcode)));
         }).RequireAuthorization(Permissions.CatalogWrite);
@@ -85,7 +85,7 @@ public static class CatalogAdminEndpoints
                 .Select(w => new
                 {
                     w.Id, w.Title, w.Subtitle, Category = w.Category!.Name, w.FirstPublishedYear, w.Language, w.RatingAvg,
-                    Authors = w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    Authors = Work.SplitAuthors(w.AuthorNames),
                     Editions = w.Editions.Select(e => new
                     {
                         e.Isbn13, e.Publisher, e.PublishedYear, e.PageCount, HasFile = e.Files.Any(),

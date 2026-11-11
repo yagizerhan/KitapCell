@@ -44,6 +44,8 @@ public sealed class ImportAndTagsTests : IDisposable
         Assert.Equal(1, await _db.Series.CountAsync());
         var w = await _db.Works.AsNoTracking().SingleAsync(x => x.Id == b.WorkId);
         Assert.Contains("fantastik", w.SearchText);
+        Assert.Equal("J. R. R. Tolkien", w.AuthorNames);
+        Assert.Equal("Tolkien, J. R. R.", w.AuthorSort);
 
         var n = await _catalog.BulkUpdateAsync(new BulkWorkUpdate([a.WorkId, b.WorkId], AddTags: ["Okul"], RemoveTags: ["klasik"]));
         Assert.Equal(2, n);

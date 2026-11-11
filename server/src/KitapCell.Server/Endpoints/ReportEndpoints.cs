@@ -62,34 +62,40 @@ public static class ReportEndpoints
                 await db.Loans.CountAsync(l => l.ReturnedAt == null && l.DueAt < now),
                 (await db.Fines.Where(f => f.PaidAt == null && f.WaivedAt == null).Select(f => f.Amount).ToListAsync()).Sum());
 
-            var periodLoans = await db.Loans.AsNoTracking()
-                .Where(l => l.LoanedAt >= from || l.ReturnedAt >= from)
-                .Select(l => new
-                {
-                    l.LoanedAt, l.ReturnedAt, l.BorrowerId, Borrower = l.Borrower!.DisplayName,
-                    ClassName = l.Borrower.User != null ? l.Borrower.User.ClassName : null,
-                    l.Copy!.Edition!.WorkId, l.Copy.Edition.Work!.Title, Category = l.Copy.Edition.Work.Category!.Name
-                })
-                .ToListAsync();
-
+            // Günlük sayılar için sadece iki tarih çekilir; sıralamalar ve kategori sayıları veritabanında gruplanır.
+            // (Eskiden dönemdeki bütün ödünçler kitap/üye/kategori bilgisiyle belleğe alınıp her gün için baştan sayılıyordu.)
+            // İki ayrı sorgu: "veriliş ya da iade dönemde" (OR) indeks kullanamıyor, ayrı ayrı ikisi de indeksli.
+            var dates = (await db.Loans.AsNoTracking().Where(l => l.LoanedAt >= from).Select(l => new { l.LoanedAt, l.ReturnedAt }).ToListAsync())
+                .Concat(await db.Loans.AsNoTracking().Where(l => l.ReturnedAt >= from && l.LoanedAt < from).Select(l => new { l.LoanedAt, l.ReturnedAt }).ToListAsync())
+                .ToList();
             DateOnly Local(DateTimeOffset t) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, tz).Date);
             var firstDay = Local(from);
+            var lentPerDay = dates.Where(l => l.LoanedAt >= from).GroupBy(l => Local(l.LoanedAt)).ToDictionary(x => x.Key, x => x.Count());
+            var returnedPerDay = dates.Where(l => l.ReturnedAt is { } r && r >= from)
+                .GroupBy(l => Local(l.ReturnedAt!.Value)).ToDictionary(x => x.Key, x => x.Count());
             var byDay = Enumerable.Range(0, n).Select(i => firstDay.AddDays(i)).Select(d => new DayCount(d,
-                periodLoans.Count(l => l.LoanedAt >= from && Local(l.LoanedAt) == d),
-                periodLoans.Count(l => l.ReturnedAt is { } r && r >= from && Local(r) == d))).ToList();
+                lentPerDay.GetValueOrDefault(d), returnedPerDay.GetValueOrDefault(d))).ToList();
 
-            var lent = periodLoans.Where(l => l.LoanedAt >= from).ToList();
-            var topWorks = lent.GroupBy(l => (l.WorkId, l.Title))
-                .Select(x => new RankedWork(x.Key.WorkId, x.Key.Title, x.Count()))
+            var lent = db.Loans.AsNoTracking().Where(l => l.LoanedAt >= from);
+            // Eşit sayılarda ada göre sıralanır (Türkçe sıralama için ilk 50 bellekte yeniden sıralanır).
+            var topWorks = (await lent.GroupBy(l => new { l.Copy!.Edition!.WorkId, l.Copy.Edition.Work!.Title })
+                    .Select(x => new { x.Key.WorkId, x.Key.Title, Count = x.Count() })
+                    .OrderByDescending(x => x.Count).Take(50).ToListAsync())
+                .Select(x => new RankedWork(x.WorkId, x.Title, x.Count))
                 .OrderByDescending(x => x.Count).ThenBy(x => x.Title).Take(10).ToList();
-            var topBorrowers = lent.GroupBy(l => (l.BorrowerId, l.Borrower, l.ClassName))
-                .Select(x => new RankedBorrower(x.Key.BorrowerId, x.Key.Borrower, x.Key.ClassName, x.Count()))
+
+            var topBorrowers = (await lent.GroupBy(l => new { l.BorrowerId, l.Borrower!.DisplayName, ClassName = l.Borrower.User != null ? l.Borrower.User.ClassName : null })
+                    .Select(x => new { x.Key.BorrowerId, x.Key.DisplayName, x.Key.ClassName, Count = x.Count() })
+                    .OrderByDescending(x => x.Count).Take(50).ToListAsync())
+                .Select(x => new RankedBorrower(x.BorrowerId, x.DisplayName, x.ClassName, x.Count))
                 .OrderByDescending(x => x.Count).ThenBy(x => x.Name).Take(10).ToList();
 
+            var loansByCategory = await lent.GroupBy(l => l.Copy!.Edition!.Work!.CategoryId)
+                .Select(x => new { CategoryId = x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.CategoryId, x => x.Count);
             var worksByCategory = await db.Categories.AsNoTracking().OrderBy(c => c.SortOrder)
-                .Select(c => new { c.Name, Works = db.Works.Count(w => w.CategoryId == c.Id) }).ToListAsync();
+                .Select(c => new { c.Id, c.Name, Works = db.Works.Count(w => w.CategoryId == c.Id) }).ToListAsync();
             var byCategory = worksByCategory
-                .Select(c => new CategoryCount(c.Name, c.Works, lent.Count(l => l.Category == c.Name)))
+                .Select(c => new CategoryCount(c.Name, c.Works, loansByCategory.GetValueOrDefault(c.Id)))
                 .Where(c => c.Works > 0 || c.Loans > 0).ToList();
 
             return new OverviewReport(n, totals, byDay, topWorks, topBorrowers, byCategory);

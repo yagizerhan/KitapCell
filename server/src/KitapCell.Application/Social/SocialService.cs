@@ -25,53 +25,108 @@ public sealed class NotificationService(IAppDbContext db, TimeProvider clock)
         return true;
     }
 
+    /// <summary>Aynı bildirimi birçok kişiye (takipçiler) tek seferde yazar: susturma ve anahtar kontrolü toplu.</summary>
+    public async Task<int> NotifyManyAsync(IReadOnlyCollection<int> userIds, NotificationType type, string text, string? link,
+        int? actorUserId, int? workId, string key, CancellationToken ct = default)
+    {
+        if (userIds.Count == 0) return 0;
+        var added = 0;
+        var now = clock.GetUtcNow();
+        foreach (var chunk in userIds.Distinct().Chunk(500))
+        {
+            var users = await db.Users.AsNoTracking().Where(u => chunk.Contains(u.Id))
+                .Select(u => new { u.Id, u.MutedNotifications }).ToListAsync(ct);
+            var already = (await db.Notifications.AsNoTracking().Where(n => n.Key == key && chunk.Contains(n.UserId))
+                .Select(n => n.UserId).ToListAsync(ct)).ToHashSet();
+            foreach (var u in users.Where(u => !already.Contains(u.Id) && !IsMuted(u.MutedNotifications, type)))
+            {
+                db.Notifications.Add(new Notification
+                {
+                    UserId = u.Id, Type = type, Text = text.Length > 500 ? text[..500] : text, Link = link,
+                    ActorUserId = actorUserId, WorkId = workId, Key = key, CreatedAt = now
+                });
+                added++;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        return added;
+    }
+
     public static bool IsMuted(string muted, NotificationType type) =>
         muted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Contains(type.ToString(), StringComparer.OrdinalIgnoreCase);
 
+    private sealed record Pending(int UserId, NotificationType Type, string Text, string? Link, int? WorkId, string Key);
+
     /// <summary>
     /// Ödünç bildirimleri: iadesi 2 gün içinde olan, geciken, hazır ayırtma, yeni ceza.
     /// Arka planda düzenli çalışır; anahtarlar sayesinde her olay kişiye bir kez düşer. Yazılan bildirim sayısını döner.
+    /// Toplu çalışır: adaylar 4 sorguda toplanır, zaten yazılmış anahtarlar ve susturmalar tek seferde okunur,
+    /// yeniler tek kayıtta eklenir (eskiden her geciken ödünç için 2 sorgu + 1 kayıt, 15 dakikada bir).
     /// </summary>
     public async Task<int> ScanCirculationAsync(CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
         var soon = now.AddDays(2);
-        var count = 0;
+        var pending = new List<Pending>();
+
         var dueSoon = await db.Loans.AsNoTracking()
             .Where(l => l.ReturnedAt == null && l.DueAt > now && l.DueAt <= soon && l.Borrower!.UserId != null)
             .Select(l => new { l.Id, l.DueAt, UserId = l.Borrower!.UserId!.Value, l.Copy!.Edition!.WorkId, l.Copy.Edition.Work!.Title })
             .ToListAsync(ct);
-        foreach (var l in dueSoon)
-            if (await NotifyAsync(l.UserId, NotificationType.DueSoon, $"«{l.Title}» kitabının iade tarihi yaklaştı ({Day(l.DueAt)}).",
-                    "/hesabim", workId: l.WorkId, key: $"due:{l.Id}:{l.DueAt.UtcTicks}", ct: ct)) count++;
+        pending.AddRange(dueSoon.Select(l => new Pending(l.UserId, NotificationType.DueSoon,
+            $"«{l.Title}» kitabının iade tarihi yaklaştı ({Day(l.DueAt)}).", "/hesabim", l.WorkId, $"due:{l.Id}:{l.DueAt.UtcTicks}")));
 
         var overdue = await db.Loans.AsNoTracking()
             .Where(l => l.ReturnedAt == null && l.DueAt < now && l.Borrower!.UserId != null)
             .Select(l => new { l.Id, l.DueAt, UserId = l.Borrower!.UserId!.Value, l.Copy!.Edition!.WorkId, l.Copy.Edition.Work!.Title })
             .ToListAsync(ct);
-        foreach (var l in overdue)
-            if (await NotifyAsync(l.UserId, NotificationType.Overdue, $"«{l.Title}» kitabının iade tarihi geçti. Lütfen getir.",
-                    "/hesabim", workId: l.WorkId, key: $"overdue:{l.Id}:{l.DueAt.UtcTicks}", ct: ct)) count++;
+        pending.AddRange(overdue.Select(l => new Pending(l.UserId, NotificationType.Overdue,
+            $"«{l.Title}» kitabının iade tarihi geçti. Lütfen getir.", "/hesabim", l.WorkId, $"overdue:{l.Id}:{l.DueAt.UtcTicks}")));
 
         var ready = await db.Holds.AsNoTracking()
             .Where(h => h.ReadyAt != null && h.FulfilledLoanId == null && h.CancelledAt == null && h.Borrower!.UserId != null)
             .Select(h => new { h.Id, h.ReadyAt, h.ExpiresAt, UserId = h.Borrower!.UserId!.Value, h.WorkId, h.Work!.Title })
             .ToListAsync(ct);
-        foreach (var h in ready)
-            if (await NotifyAsync(h.UserId, NotificationType.HoldReady,
-                    $"Ayırttığın «{h.Title}» seni bekliyor{(h.ExpiresAt is { } e ? $" ({Day(e)} tarihine kadar)" : "")}.",
-                    $"/kitap/{h.WorkId}", workId: h.WorkId, key: $"hold:{h.Id}:{h.ReadyAt!.Value.UtcTicks}", ct: ct)) count++;
+        pending.AddRange(ready.Select(h => new Pending(h.UserId, NotificationType.HoldReady,
+            $"Ayırttığın «{h.Title}» seni bekliyor{(h.ExpiresAt is { } e ? $" ({Day(e)} tarihine kadar)" : "")}.",
+            $"/kitap/{h.WorkId}", h.WorkId, $"hold:{h.Id}:{h.ReadyAt!.Value.UtcTicks}")));
 
         var since = now.AddDays(-30);
         var fines = await db.Fines.AsNoTracking()
             .Where(f => f.PaidAt == null && f.WaivedAt == null && f.CreatedAt > since && f.Loan!.Borrower!.UserId != null)
             .Select(f => new { f.Id, f.Amount, f.Reason, UserId = f.Loan!.Borrower!.UserId!.Value, f.Loan.Copy!.Edition!.Work!.Title })
             .ToListAsync(ct);
-        foreach (var f in fines)
-            if (await NotifyAsync(f.UserId, NotificationType.FineAdded, $"«{f.Title}» için {f.Amount:0.##} ₺ ceza yazıldı ({f.Reason}).",
-                    "/hesabim", key: $"fine:{f.Id}", ct: ct)) count++;
-        return count;
+        pending.AddRange(fines.Select(f => new Pending(f.UserId, NotificationType.FineAdded,
+            $"«{f.Title}» için {f.Amount:0.##} ₺ ceza yazıldı ({f.Reason}).", "/hesabim", null, $"fine:{f.Id}")));
+
+        if (pending.Count == 0) return 0;
+        var existing = new HashSet<(int, string)>();
+        foreach (var chunk in pending.Select(p => p.Key).Distinct().Chunk(500))
+        {
+            var rows = await db.Notifications.AsNoTracking().Where(n => n.Key != null && chunk.Contains(n.Key))
+                .Select(n => new { n.UserId, n.Key }).ToListAsync(ct);
+            foreach (var r in rows) existing.Add((r.UserId, r.Key!));
+        }
+        var fresh = pending.Where(p => !existing.Contains((p.UserId, p.Key))).ToList();
+        if (fresh.Count == 0) return 0;
+        var userIds = fresh.Select(p => p.UserId).Distinct().ToList();
+        var muted = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id) && u.MutedNotifications != "")
+            .ToDictionaryAsync(u => u.Id, u => u.MutedNotifications, ct);
+        var created = clock.GetUtcNow();
+        var added = 0;
+        foreach (var p in fresh)
+        {
+            if (muted.TryGetValue(p.UserId, out var m) && IsMuted(m, p.Type)) continue;
+            db.Notifications.Add(new Notification
+            {
+                UserId = p.UserId, Type = p.Type, Text = p.Text.Length > 500 ? p.Text[..500] : p.Text, Link = p.Link,
+                WorkId = p.WorkId, Key = p.Key, CreatedAt = created
+            });
+            added++;
+        }
+        await db.SaveChangesAsync(ct);
+        return added;
     }
 
     /// <summary>Eski okunmuş bildirimleri temizler; kişi başı en fazla <see cref="MaxPerUser"/> kalır.</summary>
@@ -160,8 +215,7 @@ public sealed class ActivityService(IAppDbContext db, NotificationService notes,
             var text = await DescribeAsync(activity, user.DisplayName, ct);
             var link = workId is not null ? $"/kitap/{workId}" : listId is not null ? $"/liste/{listId}" : $"/okur/{userId}";
             var followers = await db.Follows.Where(f => f.FolloweeId == userId).Select(f => f.FollowerId).ToListAsync(ct);
-            foreach (var f in followers)
-                await notes.NotifyAsync(f, type.Value, text, link, userId, workId, $"act:{activity.Id}", ct);
+            await notes.NotifyManyAsync(followers, type.Value, text, link, userId, workId, $"act:{activity.Id}", ct);
         }
         return activity;
     }
@@ -271,28 +325,27 @@ public sealed class ActivityService(IAppDbContext db, NotificationService notes,
     public async Task NewWorkAsync(int workId, CancellationToken ct = default)
     {
         var work = await db.Works.AsNoTracking().Where(w => w.Id == workId)
-            .Select(w => new { w.Title, w.SeriesId, Series = w.Series != null ? w.Series.Name : null, Authors = w.Authors.Select(a => a.AuthorId).ToList(), AuthorName = w.Authors.Select(a => a.Author!.Name).FirstOrDefault() })
+            .Select(w => new { w.Title, w.SeriesId, Series = w.Series != null ? w.Series.Name : null, w.AuthorNames })
             .FirstOrDefaultAsync(ct);
         if (work is null) return;
+        var authorIds = await db.WorkAuthors.Where(a => a.WorkId == workId).Select(a => a.AuthorId).ToListAsync(ct);
+        var authorName = Work.FirstAuthor(work.AuthorNames);
         var notified = new HashSet<int>();
         if (work.SeriesId is not null)
         {
             var readers = await db.UserBooks.Where(x => x.WorkId != workId && x.Work!.SeriesId == work.SeriesId).Select(x => x.UserId).Distinct().ToListAsync(ct);
-            foreach (var u in readers)
-                if (notified.Add(u))
-                    await notes.NotifyAsync(u, NotificationType.NewInSeries, $"«{work.Series}» serisinden yeni kitap kütüphanede: «{work.Title}».",
-                        $"/kitap/{workId}", workId: workId, key: $"new:{workId}", ct: ct);
+            notified.UnionWith(readers);
+            await notes.NotifyManyAsync(readers, NotificationType.NewInSeries, $"«{work.Series}» serisinden yeni kitap kütüphanede: «{work.Title}».",
+                $"/kitap/{workId}", null, workId, $"new:{workId}", ct);
         }
-        if (work.Authors.Count > 0)
+        if (authorIds.Count > 0)
         {
             var fans = await db.UserBooks
-                .Where(x => x.WorkId != workId && x.Work!.Authors.Any(a => work.Authors.Contains(a.AuthorId))
+                .Where(x => x.WorkId != workId && x.Work!.Authors.Any(a => authorIds.Contains(a.AuthorId))
                             && (x.Rating >= 8 || x.Status == ReadingStatus.WantToRead))
                 .Select(x => x.UserId).Distinct().ToListAsync(ct);
-            foreach (var u in fans)
-                if (notified.Add(u))
-                    await notes.NotifyAsync(u, NotificationType.NewByAuthor, $"{work.AuthorName} kitabı kütüphanede: «{work.Title}».",
-                        $"/kitap/{workId}", workId: workId, key: $"new:{workId}", ct: ct);
+            await notes.NotifyManyAsync(fans.Where(notified.Add).ToList(), NotificationType.NewByAuthor, $"{authorName} kitabı kütüphanede: «{work.Title}».",
+                $"/kitap/{workId}", null, workId, $"new:{workId}", ct);
         }
     }
 
@@ -303,8 +356,7 @@ public sealed class ActivityService(IAppDbContext db, NotificationService notes,
         if (title is null) return;
         var wanting = await db.UserBooks.Where(x => x.WorkId == workId && x.Status == ReadingStatus.WantToRead).Select(x => x.UserId).ToListAsync(ct);
         var day = clock.GetUtcNow().ToString("yyyyMMdd");
-        foreach (var u in wanting)
-            await notes.NotifyAsync(u, NotificationType.WantedAvailable, $"Okumak istediğin «{title}» şu an rafta.", $"/kitap/{workId}",
-                workId: workId, key: $"avail:{workId}:{day}", ct: ct);
+        await notes.NotifyManyAsync(wanting, NotificationType.WantedAvailable, $"Okumak istediğin «{title}» şu an rafta.", $"/kitap/{workId}",
+            null, workId, $"avail:{workId}:{day}", ct);
     }
 }

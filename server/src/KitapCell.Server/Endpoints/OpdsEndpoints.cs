@@ -132,7 +132,7 @@ public static class OpdsEndpoints
             .Select(w => new
             {
                 w.Id, w.Title, w.Description, w.Language, w.UpdatedAt, Category = w.Category!.Name,
-                Authors = w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                Authors = Work.SplitAuthors(w.AuthorNames),
                 Cover = w.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
                 Files = w.Editions.SelectMany(e => e.Files).Select(f => new { f.Id, f.Format, f.SizeBytes }).ToList()
             })

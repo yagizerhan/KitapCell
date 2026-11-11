@@ -108,7 +108,7 @@ public static class CatalogEndpoints
             IOrderedQueryable<Work> ordered = sort switch
             {
                 "title" => query.OrderBy(w => w.SearchText),
-                "author" => query.OrderBy(w => w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.SortName).FirstOrDefault()).ThenBy(w => w.SearchText),
+                "author" => query.OrderBy(w => w.AuthorSort).ThenBy(w => w.SearchText),
                 "year" => query.OrderByDescending(w => w.FirstPublishedYear).ThenBy(w => w.SearchText),
                 "series" => query.OrderBy(w => w.SeriesIndex == null).ThenBy(w => w.SeriesIndex).ThenBy(w => w.FirstPublishedYear).ThenBy(w => w.SearchText),
                 // Bayes ortalaması: az puanlı kitaplar 3,5 ortalamaya doğru çekilir; tek 5 yıldız 40 kişinin 4,6'sını geçemez.
@@ -284,8 +284,11 @@ public static class CatalogEndpoints
             .Audited("catalog.work.create", details: a => a.OfType<KitapCell.Application.Catalog.NewBook>().FirstOrDefault()?.Title);
 
         g.MapGet("/editions/{id:int}/cover", async (int id, ClaimsPrincipal user, KitapCellDbContext db,
-            SettingsStore settings, ICoverStore covers) =>
+            SettingsStore settings, ICoverStore covers, HttpResponse response) =>
         {
+            // Katalog sayfasında 48 kapak var; her gezinmede 48 doğrulama isteği gitmesin. Kapak değişince en geç 1 saatte yenilenir
+            // (kitap sayfası yüklemeden sonra ?v= ile hemen yeniler).
+            response.Headers.CacheControl = "private, max-age=3600";
             if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
             var path = await db.Editions.AsNoTracking().Where(e => e.Id == id).Select(e => e.CoverPath).FirstOrDefaultAsync();
             var full = covers.Resolve(path);
@@ -331,7 +334,7 @@ public static class CatalogEndpoints
     /// <summary>Katalog listesindeki satır; liste, seri, yazar ve öneri şeritlerinde aynı biçim.</summary>
     internal static readonly System.Linq.Expressions.Expression<Func<Work, WorkListItem>> ListItem = w => new WorkListItem(
         w.Id, w.Title,
-        w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+        Work.SplitAuthors(w.AuthorNames),
         w.Category!.Name, w.FirstPublishedYear,
         w.Editions.SelectMany(e => e.Copies).Count(c => c.Status != CopyStatus.Withdrawn),
         w.Editions.SelectMany(e => e.Copies).Count(c => c.Status == CopyStatus.Available),

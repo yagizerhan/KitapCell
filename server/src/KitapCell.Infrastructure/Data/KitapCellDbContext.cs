@@ -56,6 +56,11 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         {
             e.Property(x => x.Title).HasMaxLength(500);
             e.HasIndex(x => x.Title);
+            // Katalogun varsayılan sıralaması ("yeni eklenen") ve ada göre sıralama tam tarama yapmasın.
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.SearchText);
+            e.HasIndex(x => x.AuthorSort);
+            e.Property(x => x.AuthorNames).HasMaxLength(2000);
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Series).WithMany().HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.SeriesId, x.SeriesIndex });
@@ -106,6 +111,8 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         b.Entity<Notification>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            // Zil her dakika okunmamış sayısını sorar.
+            e.HasIndex(x => new { x.UserId, x.ReadAt });
             e.HasIndex(x => new { x.UserId, x.Key }).IsUnique().HasFilter("\"Key\" IS NOT NULL");
             e.Property(x => x.Text).HasMaxLength(500);
             e.Property(x => x.Link).HasMaxLength(300);
@@ -198,6 +205,8 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         b.Entity<Copy>(e =>
         {
             e.HasIndex(x => x.Barcode).IsUnique();
+            // "Rafta / ödünçte" filtreleri ve kopya sayıları baskı + durumla arar.
+            e.HasIndex(x => new { x.EditionId, x.Status });
             e.HasOne(x => x.Edition).WithMany(ed => ed.Copies).HasForeignKey(x => x.EditionId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -219,6 +228,9 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             // Bir kopyanın aynı anda en fazla bir açık ödüncü olabilir.
             e.HasIndex(x => x.CopyId).IsUnique().HasFilter("\"ReturnedAt\" IS NULL").HasDatabaseName("IX_Loans_OpenCopy");
             e.HasIndex(x => new { x.BorrowerId, x.ReturnedAt });
+            // Raporlar ve "bugün" sayıları tarih aralığıyla arar.
+            e.HasIndex(x => x.LoanedAt);
+            e.HasIndex(x => x.ReturnedAt);
             e.HasOne(x => x.Copy).WithMany().HasForeignKey(x => x.CopyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Borrower).WithMany(br => br.Loans).HasForeignKey(x => x.BorrowerId).OnDelete(DeleteBehavior.Restrict);
             e.Ignore(x => x.IsOpen);
