@@ -123,8 +123,17 @@ internal sealed class MainWindow : Form
         Height = 820;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(420, 520);
+        WindowPlacement.Restore(this);
         Controls.Add(_status);
         Load += async (_, _) => await InitAsync(server);
+        FormClosing += (_, _) => WindowPlacement.Save(this);
+        VisibleChanged += (_, _) => { if (!Visible) WindowPlacement.Save(this); };
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        TitleBar.Apply(Handle, dark: true); // web arayüzü varsayılanı koyu; sayfa açılınca kendi temasını bildirir
     }
 
     private async Task InitAsync(ServerProcess server)
@@ -142,6 +151,22 @@ internal sealed class MainWindow : Form
             Process.Start(new ProcessStartInfo(server.BaseUrl) { UseShellExecute = true });
             return;
         }
+
+        // Web arayüzü tema değiştirince başlık çubuğu da aynı renge boyanır.
+        _web.CoreWebView2.WebMessageReceived += (_, e) =>
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+                if (doc.RootElement.TryGetProperty("type", out var t) && t.GetString() == "theme")
+                {
+                    var dark = doc.RootElement.GetProperty("theme").GetString() != "light";
+                    TitleBar.Apply(Handle, dark);
+                    BackColor = dark ? TitleBar.DarkBg : TitleBar.LightBg;
+                }
+            }
+            catch (JsonException) { }
+        };
 
         var settings = _web.CoreWebView2.Settings;
         settings.AreDevToolsEnabled = Debugger.IsAttached;
@@ -309,5 +334,76 @@ internal static class NativeMethods
             ShowRequested?.Invoke();
             return true;
         }
+    }
+}
+
+/// <summary>
+/// Windows başlık çubuğunu uygulamanın arka plan rengine boyar (Windows 11: tam renk; Windows 10 20H1+:
+/// koyu mod). Kendi çubuğunu çizmek yerine bu yol seçildi: küçült/büyüt/kapat, sürükleme, Snap düzenleri
+/// ve erişilebilirlik Windows'ta kalır.
+/// </summary>
+internal static class TitleBar
+{
+    public static readonly Color DarkBg = Color.FromArgb(0x0F, 0x11, 0x15);
+    public static readonly Color LightBg = Color.FromArgb(0xF6, 0xF7, 0xF9);
+
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaBorderColor = 34;
+    private const int DwmwaCaptionColor = 35;
+    private const int DwmwaTextColor = 36;
+
+    [System.Runtime.InteropServices.DllImport("dwmapi")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    public static void Apply(IntPtr hwnd, bool dark)
+    {
+        var on = dark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref on, sizeof(int));
+        var bg = ToColorRef(dark ? DarkBg : LightBg);
+        var text = ToColorRef(dark ? Color.FromArgb(0xE6, 0xE9, 0xEE) : Color.FromArgb(0x15, 0x18, 0x1E));
+        var border = ToColorRef(dark ? Color.FromArgb(0x26, 0x2A, 0x32) : Color.FromArgb(0xE3, 0xE6, 0xEB));
+        // Windows 10'da bu öznitelikler yoktur; hata kodu döner, sessizce yok sayılır.
+        DwmSetWindowAttribute(hwnd, DwmwaCaptionColor, ref bg, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaTextColor, ref text, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref border, sizeof(int));
+    }
+
+    private static int ToColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);
+}
+
+/// <summary>Pencerenin konumu ve boyutu bir sonraki açılışta aynı olsun.</summary>
+internal static class WindowPlacement
+{
+    private static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KitapCell.Desktop", "window.json");
+
+    private sealed record State(int X, int Y, int Width, int Height, bool Maximized);
+
+    public static void Save(Form f)
+    {
+        try
+        {
+            var b = f.WindowState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(new State(b.X, b.Y, b.Width, b.Height, f.WindowState == FormWindowState.Maximized)));
+        }
+        catch (IOException) { }
+    }
+
+    public static void Restore(Form f)
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            var s = JsonSerializer.Deserialize<State>(File.ReadAllText(FilePath));
+            if (s is null || s.Width < 300 || s.Height < 300) return;
+            var rect = new Rectangle(s.X, s.Y, s.Width, s.Height);
+            // Ekran değiştiyse (ör. ikinci monitör çıkarıldı) pencere görünmez yerde açılmasın.
+            if (!Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(rect))) return;
+            f.StartPosition = FormStartPosition.Manual;
+            f.Bounds = rect;
+            if (s.Maximized) f.WindowState = FormWindowState.Maximized;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException) { }
     }
 }

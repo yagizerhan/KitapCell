@@ -60,6 +60,8 @@ export function AppShell() {
             <span className="text-xs text-muted">{user.libraryName}</span>
           </span>
         </Link>
+        {/* Menü öğeleri kendi içinde kayar; kullanıcı paneli her zaman en altta sabit kalır. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {nav
           .filter((n) => n.perm === null || user.permissions.includes(n.perm))
           // Personel olmayanın ana sayfası zaten Hesabım; menüde iki kez görünmesin.
@@ -80,7 +82,8 @@ export function AppShell() {
               {label}
             </Link>
           ))}
-        <div className="mt-auto flex items-center gap-2.5 border-t border-line px-2.5 pt-4">
+        </div>
+        <div className="flex shrink-0 items-center gap-2.5 border-t border-line px-2.5 pt-4">
           <span aria-hidden className="flex size-[34px] items-center justify-center rounded-full bg-subtle text-[13px] font-semibold text-ink-2">
             {user.displayName.split(' ').map((p) => p[0]).join('').slice(0, 2)}
           </span>
