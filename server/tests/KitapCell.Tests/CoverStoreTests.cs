@@ -46,6 +46,20 @@ public sealed class CoverStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Huge_dimension_image_is_served_as_is_instead_of_decoded()
+    {
+        // 8000×4000 = 32 MP, sınırın üstünde; tek renk olduğu için PNG dosyası küçük.
+        using (var bmp = new SkiaSharp.SKBitmap(8000, 4000))
+        {
+            bmp.Erase(SkiaSharp.SKColors.White);
+            using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+            var png = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100).ToArray();
+            var rel = await _sut.SaveAsync(11, new MemoryStream(png), "image/png", CancellationToken.None);
+            Assert.Equal(_sut.Resolve(rel), await _sut.ThumbnailAsync(11, rel, 320, CancellationToken.None));
+        }
+    }
+
+    [Fact]
     public async Task Saves_real_png_under_covers_with_relative_path()
     {
         var png = new byte[2048];

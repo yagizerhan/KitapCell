@@ -99,7 +99,7 @@ public sealed class ApiTests : IClassFixture<ApiTests.App>
             "/api/v1/me/annotations", "/api/v1/me/annotations?format=md", "/api/v1/me/export.csv", "/api/v1/me/books",
             "/api/v1/works?sort=series&tagId=1", "/api/v1/authors/1",
             "/api/v1/me/notifications", "/api/v1/me/notifications/unread", "/api/v1/me/social", "/api/v1/feed", "/api/v1/feed?scope=all",
-            "/api/v1/people", "/api/v1/people?q=Test", "/api/v1/people/1", "/api/v1/loans/due", "/api/v1/files/import/folder"
+            "/api/v1/people", "/api/v1/people?q=Test", "/api/v1/people/1", "/api/v1/loans/due", "/api/v1/files/import/folder", "/api/v1/me/data.json"
         })
         {
             var res = await c.GetAsync(url);

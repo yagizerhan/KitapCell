@@ -237,6 +237,52 @@ public static class PersonalEndpoints
                 "text/csv; charset=utf-8", "kitapcell-kitapligim.csv");
         });
 
+        // Kişisel verilerin tamamı (KVKK: veri sahibinin erişim hakkı). Şifre özeti ve güvenlik damgası gibi
+        // hesap güvenliği alanları dışında kişi hakkında tutulan her şey.
+        me.MapGet("/data.json", async (ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock) =>
+        {
+            var uid = user.UserId()!.Value;
+            var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == uid);
+            var borrowerIds = await db.Borrowers.Where(b => b.UserId == uid).Select(b => b.Id).ToListAsync();
+            var data = new
+            {
+                exportedAt = clock.GetUtcNow(),
+                account = new { u.Id, u.DisplayName, u.Email, u.MemberNo, u.ClassName, u.Role, u.Status, u.CreatedAt, u.LastLoginAt,
+                    u.ShareActivity, mutedNotifications = u.MutedNotifications, koreaderSync = u.KosyncKeyHash != null },
+                books = await db.UserBooks.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(x => new { x.WorkId, x.Work!.Title, x.Status, rating = x.Rating / 2.0, x.Review, x.IsPrivate, x.HasSpoilers, x.StartedAt, x.FinishedAt, x.UpdatedAt }).ToListAsync(),
+                reads = await db.ReadThroughs.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(x => new { x.WorkId, x.StartedAt, x.FinishedAt, x.Abandoned, x.Format, x.CurrentPage }).ToListAsync(),
+                goals = await db.ReadingGoals.AsNoTracking().Where(x => x.UserId == uid).Select(x => new { x.Year, x.Target }).ToListAsync(),
+                lists = await db.BookLists.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(l => new { l.Name, l.Description, l.IsPublic, l.CreatedAt, works = l.Items.OrderBy(i => i.Position).Select(i => i.Work!.Title).ToList() }).ToListAsync(),
+                annotations = await db.Annotations.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(a => new { book = a.DigitalFile!.Edition!.Work!.Title, a.Kind, a.Text, a.Note, a.Color, a.Percent, a.CreatedAt }).ToListAsync(),
+                readingProgress = await db.ReadingProgress.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(p => new { book = p.DigitalFile!.Edition!.Work!.Title, p.Percent, p.DeviceLabel, p.StartedAt, p.UpdatedAt, p.FinishedAt }).ToListAsync(),
+                readingDays = await db.ReadingDays.AsNoTracking().Where(x => x.UserId == uid).Select(d => new { d.Day, minutes = d.Seconds / 60 }).ToListAsync(),
+                activity = await db.Activities.AsNoTracking().Where(x => x.UserId == uid)
+                    .Select(a => new { a.Kind, book = a.Work != null ? a.Work.Title : null, a.Excerpt, a.CreatedAt }).ToListAsync(),
+                comments = await db.ActivityComments.AsNoTracking().Where(x => x.UserId == uid).Select(c => new { c.Text, c.CreatedAt }).ToListAsync(),
+                following = await db.Follows.AsNoTracking().Where(f => f.FollowerId == uid)
+                    .Join(db.Users, f => f.FolloweeId, x => x.Id, (f, x) => new { x.DisplayName, f.CreatedAt }).ToListAsync(),
+                notifications = await db.Notifications.AsNoTracking().Where(n => n.UserId == uid)
+                    .OrderByDescending(n => n.Id).Select(n => new { n.Type, n.Text, n.CreatedAt, n.ReadAt }).ToListAsync(),
+                loans = await db.Loans.AsNoTracking().Where(l => borrowerIds.Contains(l.BorrowerId))
+                    .Select(l => new { l.Copy!.Edition!.Work!.Title, l.Copy.Barcode, l.LoanedAt, l.DueAt, l.ReturnedAt, l.RenewCount }).ToListAsync(),
+                holds = await db.Holds.AsNoTracking().Where(h => borrowerIds.Contains(h.BorrowerId))
+                    .Select(h => new { h.Work!.Title, h.CreatedAt, h.ReadyAt, h.CancelledAt, h.CancelReason }).ToListAsync(),
+                fines = await db.Fines.AsNoTracking().Where(f => borrowerIds.Contains(f.Loan!.BorrowerId))
+                    .Select(f => new { f.Amount, f.Reason, f.CreatedAt, f.PaidAt, f.WaivedAt }).ToListAsync(),
+            };
+            var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            {
+                WriteIndented = true,
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase) }
+            });
+            return Results.File(json, "application/json; charset=utf-8", "kitapcell-verilerim.json");
+        }).Audited("me.data.export");
+
         // ── Okuyucu notları ──────────────────────────────────────────────────
         api.MapGet("/files/{id:int}/annotations", async (int id, ClaimsPrincipal user, KitapCellDbContext db) =>
         {

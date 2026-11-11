@@ -81,6 +81,9 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
 
     private static readonly SemaphoreSlim ThumbLock = new(Environment.ProcessorCount);
 
+    /// <summary>Bundan büyük görseller küçültülmez, asıl dosya sunulur (25 MP ≈ 100 MB bellek).</summary>
+    private const long MaxDecodePixels = 25_000_000;
+
     public async Task<string?> ThumbnailAsync(int editionId, string? relativePath, int width, CancellationToken ct)
     {
         var source = Resolve(relativePath);
@@ -96,9 +99,16 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
         {
             if (File.Exists(target)) return target;
             Directory.CreateDirectory(thumbDir);
+            // Önce sadece boyutu oku: 5 MB'lık bir PNG 30.000×30.000 piksel olabilir; açmak gigabaytlarca bellek ister.
+            using (var codec = SKCodec.Create(source))
+            {
+                if (codec is null) return source;
+                var (ow, oh) = (codec.Info.Width, codec.Info.Height);
+                if (ow <= w) return source; // zaten küçük
+                if ((long)ow * oh > MaxDecodePixels) return source;
+            }
             using var original = SKBitmap.Decode(source);
             if (original is null) return source;
-            if (original.Width <= w) return source; // zaten küçük
             var h = (int)Math.Round(original.Height * (w / (double)original.Width));
             using var resized = original.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
             if (resized is null) return source;
@@ -111,8 +121,9 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
             foreach (var old in Directory.EnumerateFiles(thumbDir, $"{editionId}-{w}-*.jpg").Where(f => f != target)) TryDelete(old);
             return target;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Görüntü kütüphanesi yüklenemese (ör. eksik yerel kütüphane) ya da görsel bozuk olsa bile kapak gösterilsin.
             log.LogWarning(ex, "Küçük resim üretilemedi: {Edition}", editionId);
             return source;
         }

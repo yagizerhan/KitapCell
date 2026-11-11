@@ -5,6 +5,7 @@ import { useMe, useToday } from '../api/hooks'
 import { Card, Pill } from '../components/ui'
 import { ContinueReading } from '../components/ContinueReading'
 import { DueLists } from '../components/DueLists'
+import { GettingStarted } from '../components/GettingStarted'
 import { Account } from './Account'
 import { MyLibrary } from './MyLibrary'
 
@@ -40,6 +41,8 @@ function StaffToday() {
           <ScanBarcode size={18} aria-hidden />Ödünç masasını aç
         </Link>
       </div>
+
+      <GettingStarted />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
         <Tile label="Bugün ödünç verilen" value={t?.loanedToday} />

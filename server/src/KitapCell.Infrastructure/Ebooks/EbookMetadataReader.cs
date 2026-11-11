@@ -39,7 +39,8 @@ public static class EbookMetadataReader
             var meta = format switch
             {
                 FileFormat.Epub => ReadEpub(path),
-                FileFormat.Fb2 => ReadFb2(File.ReadAllBytes(path)),
+                // FB2 düz XML; bilgiler başta ama kapak sonda (base64). Çok büyük dosyayı belleğe almayalım.
+                FileFormat.Fb2 => new FileInfo(path).Length <= MaxEntryBytes * 5 ? ReadFb2(File.ReadAllBytes(path)) : null,
                 FileFormat.Fbz => ReadFbz(path),
                 _ => null
             };
@@ -50,7 +51,7 @@ public static class EbookMetadataReader
                 Authors = meta.Authors.Count > 0 ? meta.Authors : fallback.Authors
             };
         }
-        catch (Exception e) when (e is InvalidDataException or XmlException or IOException or FormatException)
+        catch (Exception e) when (e is InvalidDataException or XmlException or IOException or FormatException or ArgumentException or OverflowException)
         {
             return fallback;
         }

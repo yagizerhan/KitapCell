@@ -8,6 +8,7 @@ import { Stars } from '../components/BookSocial'
 import { statusLabels } from '../components/labels'
 import { ContinueReading } from '../components/ContinueReading'
 import { KoreaderCard } from '../components/KoreaderCard'
+import { GettingStarted } from '../components/GettingStarted'
 import { BookCover, Button, Card, PageTitle, Pill, inputClass } from '../components/ui'
 
 const order: ReadingStatus[] = ['reading', 'wantToRead', 'read', 'abandoned']
@@ -35,6 +36,8 @@ export function MyLibrary() {
           <a href="/api/v1/me/export.csv" download className={toolClass}><Download size={16} aria-hidden />Dışa aktar</a>
         </div>
       </div>
+
+      <GettingStarted />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
         <GoalCard />

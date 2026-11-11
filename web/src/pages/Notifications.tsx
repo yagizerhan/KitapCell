@@ -68,6 +68,11 @@ function PreferencesCard({ social }: { social: boolean }) {
         </fieldset>
       ))}
       {save.error && <p role="alert" className="m-0 text-sm text-warn">{save.error.message}</p>}
+      <div className="flex flex-col gap-1 border-t border-line pt-3 text-sm">
+        <span className="font-medium">Verilerim</span>
+        <span className="text-xs text-muted">Hesabın, okumaların, notların, listelerin, ödünç geçmişin ve bildirimlerin tek dosyada.</span>
+        <a href="/api/v1/me/data.json" download className="self-start">Bütün verilerimi indir (JSON)</a>
+      </div>
     </Card>
   )
 }

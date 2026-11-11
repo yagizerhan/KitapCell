@@ -24,6 +24,12 @@ const queryClient = new QueryClient({
   },
 })
 
+// Çevrimdışı açılış için uygulama kabuğu önbelleği. Tarayıcılar service worker'ı sadece güvenli bağlamda
+// (localhost, masaüstü uygulaması, HTTPS) çalıştırır; yerel ağdaki http adresinde sessizce atlanır.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(() => undefined) })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
