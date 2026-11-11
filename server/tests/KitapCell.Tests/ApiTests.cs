@@ -109,6 +109,35 @@ public sealed class ApiTests : IClassFixture<ApiTests.App>
         Assert.Contains("deneme", tags);
     }
 
+    [Fact]
+    public async Task Koreader_sync_needs_its_own_password_and_round_trips_progress()
+    {
+        var c = await AdminAsync();
+        var enable = await c.PostAsync("/api/v1/me/kosync", null);
+        var creds = await enable.Content.ReadFromJsonAsync<KosyncCreds>();
+        Assert.NotNull(creds);
+        var md5 = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(creds.Password)));
+
+        var ko = _app.CreateClient();
+        ko.DefaultRequestHeaders.Add("x-auth-user", creds.Username);
+        ko.DefaultRequestHeaders.Add("x-auth-key", md5);
+        Assert.Equal(HttpStatusCode.OK, (await ko.GetAsync("/kosync/users/auth")).StatusCode);
+
+        var wrong = _app.CreateClient();
+        wrong.DefaultRequestHeaders.Add("x-auth-user", creds.Username);
+        wrong.DefaultRequestHeaders.Add("x-auth-key", Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData("Test-Sifre-12345"u8.ToArray())));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await wrong.GetAsync("/kosync/users/auth")).StatusCode);
+
+        var put = await ko.PutAsJsonAsync("/kosync/syncs/progress", new { document = "0123456789abcdef0123456789abcdef", progress = "/body/DocFragment[3]/body/p[5]/text().0", percentage = 0.42, device = "Kobo", device_id = "K1" });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        var got = await ko.GetStringAsync("/kosync/syncs/progress/0123456789ABCDEF0123456789ABCDEF");
+        Assert.Contains("DocFragment[3]", got);
+        Assert.Contains("0.42", got);
+        Assert.Equal("{}", await ko.GetStringAsync("/kosync/syncs/progress/ffffffffffffffffffffffffffffffff"));
+    }
+
+    private sealed record KosyncCreds(string Username, string Password);
+
     private sealed record IdDto(int Id);
     private sealed record CreatedWorkDto(int WorkId);
 

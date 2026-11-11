@@ -43,10 +43,12 @@ public static class ReadingEndpoints
                 var existing = await db.DigitalFiles.FirstOrDefaultAsync(f => f.EditionId == id && f.Sha256 == stored.Sha256, ct);
                 if (existing is not null) return Results.Ok(new { existing.Id, existing.Format, existing.SizeBytes });
 
+                var full = files.Resolve(stored.RelativePath);
                 var row = new DigitalFile
                 {
                     EditionId = id, Format = stored.Format, RelativePath = stored.RelativePath,
-                    SizeBytes = stored.SizeBytes, Sha256 = stored.Sha256, AddedAt = clock.GetUtcNow()
+                    SizeBytes = stored.SizeBytes, Sha256 = stored.Sha256, AddedAt = clock.GetUtcNow(),
+                    PartialMd5 = full is null ? null : FileStore.PartialMd5(full)
                 };
                 db.DigitalFiles.Add(row);
                 await db.SaveChangesAsync(ct);
@@ -91,7 +93,7 @@ public static class ReadingEndpoints
             var row = await db.DigitalFiles.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id);
             var full = row is null ? null : files.Resolve(row.RelativePath);
             if (row is null || full is null) return Results.NotFound();
-            var type = row.Format == FileFormat.Pdf ? "application/pdf" : "application/epub+zip";
+            var type = FileFormats.MimeType(row.Format);
             return Results.File(full, type, enableRangeProcessing: true,
                 entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{row.Sha256[..16]}\""));
         });

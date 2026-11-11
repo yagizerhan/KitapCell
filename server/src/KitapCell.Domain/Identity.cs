@@ -27,6 +27,8 @@ public class User
     public bool ShareActivity { get; set; } = true;
     /// <summary>Kapatılan bildirim türleri, virgülle (NotificationType adları).</summary>
     public string MutedNotifications { get; set; } = "";
+    /// <summary>KOReader eşitleme şifresinin (KOReader'ın gönderdiği MD5'in) SHA-256'sı; boşsa eşitleme kapalı.</summary>
+    public string? KosyncKeyHash { get; set; }
 
     public void RotateSecurityStamp() => SecurityStamp = Guid.NewGuid().ToString("N");
 }

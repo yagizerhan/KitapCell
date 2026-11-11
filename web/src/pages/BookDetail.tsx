@@ -121,6 +121,8 @@ export function BookDetail() {
   )
 }
 
+const formatNames = { epub: 'EPUB', pdf: 'PDF', cbz: 'Çizgi roman (CBZ)', fb2: 'FB2', fbz: 'FB2', mobi: 'Kindle (MOBI/AZW3)' } as const
+
 const roleNames = { author: 'yazar', translator: 'çeviri', editor: 'editör', illustrator: 'resim' } as const
 
 function Meta({ label, value }: { label: string; value: string | number | null | undefined }) {
@@ -147,10 +149,10 @@ function DigitalFiles({ work, canWrite, canDelete }: { work: WorkDetail; canWrit
         <h2 className="m-0 text-base font-semibold">E-kitap</h2>
         {canWrite && edition && (
           <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 text-sm font-medium text-ink hover:bg-subtle">
-            <Upload size={16} aria-hidden />{upload.isPending ? 'Yükleniyor…' : 'EPUB / PDF yükle'}
+            <Upload size={16} aria-hidden />{upload.isPending ? 'Yükleniyor…' : 'E-kitap yükle'}
             <input
               type="file"
-              accept=".epub,.pdf,application/epub+zip,application/pdf"
+              accept=".epub,.pdf,.mobi,.azw3,.azw,.fb2,.fbz,.zip,.cbz,application/epub+zip,application/pdf"
               className="sr-only"
               disabled={upload.isPending}
               onChange={(e) => {
@@ -173,7 +175,7 @@ function DigitalFiles({ work, canWrite, canDelete }: { work: WorkDetail; canWrit
                 className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-white no-underline">
                 <BookOpenText size={18} aria-hidden />Oku
               </Link>
-              <span className="text-sm text-ink-2">{f.format.toUpperCase()} · {sizeFmt(f.sizeBytes)}</span>
+              <span className="text-sm text-ink-2">{formatNames[f.format]} · {sizeFmt(f.sizeBytes)}</span>
               {canDelete && (
                 <button type="button" aria-label="Dosyayı sil"
                   onClick={() => { if (confirm('Dijital dosya silinsin mi? Okuma ilerlemeleri de silinir.')) del.mutate(f.id) }}

@@ -67,6 +67,18 @@ public class ReadThrough
     public bool IsOpen => FinishedAt is null && !Abandoned;
 }
 
+/// <summary>KOReader'dan gelen son konum (belge kimliği = kısmi MD5). KOReader cihazları arasında aynen geri verilir.</summary>
+public class KosyncProgress
+{
+    public int UserId { get; set; }
+    public required string Document { get; set; }
+    public required string Progress { get; set; }
+    public double Percentage { get; set; }
+    public string? Device { get; set; }
+    public string? DeviceId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>Günlük okuma süresi (okuyucu açıkken). Okuma serisi ve süre istatistikleri buradan.</summary>
 public class ReadingDay
 {

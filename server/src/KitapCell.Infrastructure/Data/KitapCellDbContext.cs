@@ -39,6 +39,7 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<ActivityLike> ActivityLikes => Set<ActivityLike>();
     public DbSet<ActivityComment> ActivityComments => Set<ActivityComment>();
     public DbSet<Follow> Follows => Set<Follow>();
+    public DbSet<KosyncProgress> KosyncProgress => Set<KosyncProgress>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -144,6 +145,16 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             e.HasOne<User>().WithMany().HasForeignKey(x => x.FolloweeId).OnDelete(DeleteBehavior.NoAction);
         });
 
+        b.Entity<KosyncProgress>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Document });
+            e.Property(x => x.Document).HasMaxLength(64);
+            e.Property(x => x.Progress).HasMaxLength(2000);
+            e.Property(x => x.Device).HasMaxLength(100);
+            e.Property(x => x.DeviceId).HasMaxLength(100);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<ReadingDay>(e =>
         {
             e.HasKey(x => new { x.UserId, x.Day });
@@ -193,6 +204,7 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
         b.Entity<DigitalFile>(e =>
         {
             e.HasIndex(x => x.Sha256);
+            e.HasIndex(x => x.PartialMd5);
             e.HasOne(x => x.Edition).WithMany(ed => ed.Files).HasForeignKey(x => x.EditionId);
         });
 

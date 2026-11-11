@@ -376,6 +376,9 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.Property<int>("Format")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("PartialMd5")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RelativePath")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -390,6 +393,8 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("EditionId");
+
+                    b.HasIndex("PartialMd5");
 
                     b.HasIndex("Sha256");
 
@@ -536,6 +541,39 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.HasIndex("WorkId", "CreatedAt");
 
                     b.ToTable("Holds");
+                });
+
+            modelBuilder.Entity("KitapCell.Domain.KosyncProgress", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Document")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Device")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Percentage")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Progress")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "Document");
+
+                    b.ToTable("KosyncProgress");
                 });
 
             modelBuilder.Entity("KitapCell.Domain.Loan", b =>
@@ -861,6 +899,9 @@ namespace KitapCell.Infrastructure.Data.Migrations
 
                     b.Property<string>("ExtraPermissions")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KosyncKeyHash")
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("LastLoginAt")
@@ -1244,6 +1285,15 @@ namespace KitapCell.Infrastructure.Data.Migrations
                     b.Navigation("Copy");
 
                     b.Navigation("Work");
+                });
+
+            modelBuilder.Entity("KitapCell.Domain.KosyncProgress", b =>
+                {
+                    b.HasOne("KitapCell.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("KitapCell.Domain.Loan", b =>

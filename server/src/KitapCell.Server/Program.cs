@@ -134,6 +134,7 @@ api.MapSocialEndpoints();
 api.MapNetworkEndpoints(urlsFromOutside);
 
 app.MapOpdsEndpoints();
+app.MapKosyncEndpoints();
 
 // Bilinmeyen /api yolları 404; diğer her şey web arayüzüne (SPA) gider.
 app.MapFallback("/api/{**rest}", () => Results.NotFound());

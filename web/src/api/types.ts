@@ -3,7 +3,7 @@
 
 export type LibraryProfile = 'personal' | 'institution'
 export type CopyStatus = 'available' | 'onLoan' | 'onHold' | 'lost' | 'damaged' | 'withdrawn'
-export type FileFormat = 'epub' | 'pdf'
+export type FileFormat = 'epub' | 'pdf' | 'cbz' | 'fb2' | 'fbz' | 'mobi'
 export type Availability = 'any' | 'available' | 'onLoan' | 'digital'
 
 export interface SetupStatus {

@@ -295,7 +295,7 @@ export function Reader() {
           )}
           {info.data && start && (isPdf
             ? <PdfView fileId={id} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />
-            : <EpubView fileId={id} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />)}
+            : <EpubView fileId={id} format={info.data.format} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />)}
         </div>
         {panel && (
           <aside aria-label="Okuyucu paneli" className="absolute inset-y-0 right-0 z-20 flex w-full max-w-[380px] flex-col border-l shadow-2xl sm:relative sm:shadow-none"
@@ -711,6 +711,7 @@ interface FoliateView extends HTMLElement {
   goLeft(): Promise<void>
   goRight(): Promise<void>
   goTo(target: string): Promise<unknown>
+  goToFraction(frac: number): Promise<unknown>
   getCFI(index: number, range: Range): string
   addAnnotation(a: { value: string; color?: string }): Promise<unknown>
   deleteAnnotation(a: { value: string }): Promise<unknown>
@@ -751,7 +752,15 @@ function applyLayout(el: FoliateView, prefs: Prefs) {
   el.renderer.setStyles?.(epubCss(prefs))
 }
 
-function EpubView({ fileId, start, prefs, onMove, navRef, onSelect, onShowAnnotation }: ViewProps) {
+const fileNames: Record<string, { name: string; type: string }> = {
+  epub: { name: 'kitap.epub', type: 'application/epub+zip' },
+  cbz: { name: 'kitap.cbz', type: 'application/vnd.comicbook+zip' },
+  fb2: { name: 'kitap.fb2', type: 'application/x-fictionbook+xml' },
+  fbz: { name: 'kitap.fb2.zip', type: 'application/x-zip-compressed-fb2' },
+  mobi: { name: 'kitap.azw3', type: 'application/x-mobipocket-ebook' },
+}
+
+function EpubView({ fileId, format, start, prefs, onMove, navRef, onSelect, onShowAnnotation }: ViewProps & { format: string }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<FoliateView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -815,11 +824,17 @@ function EpubView({ fileId, start, prefs, onMove, navRef, onSelect, onShowAnnota
           draw(Overlayer.highlight, { color: highlightColors[annotation.color ?? 'yellow'].solid })
         })
         el.addEventListener('show-annotation', (e) => callbacks.current.onShowAnnotation((e as CustomEvent<{ value: string }>).detail.value))
-        await el.open(new File([blob], 'kitap.epub', { type: 'application/epub+zip' }))
+        // foliate biçimi dosya adı/türünden anlar; sunucunun bildirdiği biçimi ona göre adlandır.
+        const kind = fileNames[format] ?? fileNames.epub
+        await el.open(new File([blob], kind.name, { type: kind.type }))
         el.renderer.setAttribute('max-inline-size', '760px')
         el.renderer.setAttribute('margin', '40px')
         applyLayout(el, prefsRef.current)
-        await el.init({ lastLocation: start, showTextStart: !start })
+        // KOReader'dan gelen konum yüzde olarak saklanır ("fraction:0.42").
+        if (start?.startsWith('fraction:')) {
+          await el.init({ showTextStart: false })
+          await el.goToFraction(Number(start.slice(9)) || 0)
+        } else await el.init({ lastLocation: start, showTextStart: !start })
         if (!cancelled) setReady(true)
       } catch {
         if (!cancelled) setError('EPUB açılamadı.')

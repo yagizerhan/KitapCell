@@ -37,8 +37,8 @@ public sealed class FileStore(DataDirectory dir)
                 sha = Convert.ToHexStringLower(hasher.GetHashAndReset());
             }
 
-            var format = Detect(temp) ?? throw new InvalidDataException("Sadece EPUB ve PDF dosyaları yüklenebilir.");
-            var ext = format == FileFormat.Epub ? ".epub" : ".pdf";
+            var format = Detect(temp) ?? throw new InvalidDataException("Desteklenen biçimler: EPUB, PDF, MOBI/AZW3, FB2, CBZ.");
+            var ext = FileFormats.Extension(format);
             var relative = $"files/{sha[..2]}/{sha}{ext}";
             var target = dir.Resolve(relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -50,6 +50,27 @@ public sealed class FileStore(DataDirectory dir)
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
+    }
+
+    /// <summary>
+    /// KOReader'ın belge kimliği: dosyanın 0, 1 KB, 4 KB, 16 KB … (1024 &lt;&lt; 2i) konumlarından 1'er KB okunup MD5'lenir.
+    /// (KOReader util.partialMD5 ile aynı; i = -1 için konum 0.)
+    /// </summary>
+    public static string PartialMd5(string path)
+    {
+        using var md5 = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5);
+        using var f = File.OpenRead(path);
+        var buffer = new byte[1024];
+        for (var i = -1; i <= 10; i++)
+        {
+            long offset = i < 0 ? 0 : 1024L << (2 * i);
+            if (offset >= f.Length) break;
+            f.Seek(offset, SeekOrigin.Begin);
+            var read = f.Read(buffer, 0, buffer.Length);
+            if (read <= 0) break;
+            md5.AppendData(buffer, 0, read);
+        }
+        return Convert.ToHexStringLower(md5.GetHashAndReset());
     }
 
     public string? Resolve(string relativePath)
@@ -64,23 +85,40 @@ public sealed class FileStore(DataDirectory dir)
         if (File.Exists(full)) File.Delete(full);
     }
 
-    /// <summary>PDF "%PDF-" ile başlar; EPUB, ilk girdisi "mimetype" = application/epub+zip olan bir zip'tir.</summary>
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"];
+
+    /// <summary>
+    /// Biçim uzantıdan değil içerikten anlaşılır: PDF "%PDF-"; MOBI/AZW3 60. baytta "BOOKMOBI"; FB2 başında &lt;FictionBook;
+    /// zip ise: mimetype = application/epub+zip → EPUB, içinde .fb2 → FBZ, çoğu resim → CBZ (çizgi roman).
+    /// </summary>
     public static FileFormat? Detect(string path)
     {
         using var fs = File.OpenRead(path);
-        Span<byte> head = stackalloc byte[5];
-        if (fs.Read(head) < 5) return null;
-        if (head.SequenceEqual("%PDF-"u8)) return FileFormat.Pdf;
-        if (head[0] != (byte)'P' || head[1] != (byte)'K') return null;
+        var head = new byte[1024];
+        var n = fs.Read(head, 0, head.Length);
+        if (n < 5) return null;
+        if (head.AsSpan(0, 5).SequenceEqual("%PDF-"u8)) return FileFormat.Pdf;
+        if (n >= 68 && head.AsSpan(60, 8).SequenceEqual("BOOKMOBI"u8)) return FileFormat.Mobi;
+        if (head[0] != (byte)'P' || head[1] != (byte)'K')
+        {
+            var text = Encoding.UTF8.GetString(head, 0, n);
+            return text.Contains("<FictionBook", StringComparison.Ordinal) ? FileFormat.Fb2 : null;
+        }
 
         fs.Position = 0;
         try
         {
             using var zip = new ZipArchive(fs, ZipArchiveMode.Read);
             var mimetype = zip.GetEntry("mimetype");
-            if (mimetype is null) return null;
-            using var reader = new StreamReader(mimetype.Open(), Encoding.ASCII);
-            return reader.ReadToEnd().Trim() == "application/epub+zip" ? FileFormat.Epub : null;
+            if (mimetype is not null)
+            {
+                using var reader = new StreamReader(mimetype.Open(), Encoding.ASCII);
+                return reader.ReadToEnd().Trim() == "application/epub+zip" ? FileFormat.Epub : null;
+            }
+            var files = zip.Entries.Where(e => !e.FullName.EndsWith('/')).ToList();
+            if (files.Any(e => e.FullName.EndsWith(".fb2", StringComparison.OrdinalIgnoreCase))) return FileFormat.Fbz;
+            var images = files.Count(e => ImageExtensions.Any(x => e.FullName.EndsWith(x, StringComparison.OrdinalIgnoreCase)));
+            return images > 0 && images * 2 >= files.Count ? FileFormat.Cbz : null;
         }
         catch (InvalidDataException)
         {

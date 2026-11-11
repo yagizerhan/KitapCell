@@ -37,6 +37,7 @@ public interface IAppDbContext
     DbSet<ActivityLike> ActivityLikes { get; }
     DbSet<ActivityComment> ActivityComments { get; }
     DbSet<Follow> Follows { get; }
+    DbSet<KosyncProgress> KosyncProgress { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

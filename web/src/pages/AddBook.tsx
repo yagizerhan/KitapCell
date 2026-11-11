@@ -6,6 +6,7 @@ import { lookupIsbn, useCategories, useCreateBook } from '../api/hooks'
 import type { BookMetadata, NewBook } from '../api/types'
 import { BookCover, Button, Card, Field, PageTitle, Pill, inputClass } from '../components/ui'
 import { SeriesTagsFields, splitTags, toIndex } from '../components/SeriesTagsFields'
+import { CameraScan } from '../components/CameraScan'
 
 type Form = Omit<NewBook, 'authors' | 'categoryId' | 'series' | 'seriesIndex' | 'tags'> & { authors: string; categoryId: number | ''; series: string; seriesIndex: string; tags: string }
 
@@ -101,9 +102,10 @@ export function AddBook() {
             <input autoFocus value={isbn} onChange={(e) => setIsbn(e.target.value)} placeholder="978…" className="min-w-0 flex-1 border-0 bg-transparent font-mono text-lg text-ink outline-none" />
           </label>
           <Button type="submit" variant="primary" className="h-[52px] px-6 text-[15px]" disabled={lookupState.busy}>{lookupState.busy ? 'Aranıyor…' : 'Bul'}</Button>
+          <CameraScan className="h-[52px]" onCode={(code) => setIsbn(code)} />
           <Button className="h-[52px]" onClick={() => { setForm({ ...empty }); setLookupState({ busy: false, message: null, existing: null }) }}>ISBN'siz elle gir</Button>
         </form>
-        <p className="m-0 text-[13px] text-muted">Barkod okuyucuyla da okutabilirsin. Önce Open Library, bulunamazsa Google Books aranır.</p>
+        <p className="m-0 text-[13px] text-muted">Barkod okuyucuyla ya da telefon kamerasıyla okutabilirsin. Önce Open Library, bulunamazsa Google Books aranır.</p>
         {lookupState.message && <p role="status" className="m-0 text-sm text-warn">{lookupState.message}</p>}
         {lookupState.existing && (
           <p role="status" className="m-0 text-sm text-ink-2">

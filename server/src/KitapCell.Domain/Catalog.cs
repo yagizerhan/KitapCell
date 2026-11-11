@@ -125,7 +125,24 @@ public class Copy
     public string? Note { get; set; }
 }
 
-public enum FileFormat { Epub = 0, Pdf = 1 }
+public enum FileFormat { Epub = 0, Pdf = 1, Cbz = 2, Fb2 = 3, Fbz = 4, Mobi = 5 }
+
+/// <summary>Biçimlerin dosya uzantısı ve MIME türü (sunum, OPDS, indirme için tek yer).</summary>
+public static class FileFormats
+{
+    public static string Extension(FileFormat f) => f switch
+    {
+        FileFormat.Pdf => ".pdf", FileFormat.Cbz => ".cbz", FileFormat.Fb2 => ".fb2", FileFormat.Fbz => ".fb2.zip",
+        FileFormat.Mobi => ".azw3", _ => ".epub"
+    };
+
+    public static string MimeType(FileFormat f) => f switch
+    {
+        FileFormat.Pdf => "application/pdf", FileFormat.Cbz => "application/vnd.comicbook+zip",
+        FileFormat.Fb2 => "application/x-fictionbook+xml", FileFormat.Fbz => "application/x-zip-compressed-fb2",
+        FileFormat.Mobi => "application/x-mobipocket-ebook", _ => "application/epub+zip"
+    };
+}
 
 public class DigitalFile
 {
@@ -136,5 +153,7 @@ public class DigitalFile
     public required string RelativePath { get; set; }
     public long SizeBytes { get; set; }
     public required string Sha256 { get; set; }
+    /// <summary>KOReader'ın "kısmi MD5" belge kimliği; KOReader eşitlemesinde dosyayı bulmak için.</summary>
+    public string? PartialMd5 { get; set; }
     public DateTimeOffset AddedAt { get; set; }
 }

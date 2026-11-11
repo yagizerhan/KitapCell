@@ -7,6 +7,7 @@ import type { ReadingStatus } from '../api/types'
 import { Stars } from '../components/BookSocial'
 import { statusLabels } from '../components/labels'
 import { ContinueReading } from '../components/ContinueReading'
+import { KoreaderCard } from '../components/KoreaderCard'
 import { BookCover, Button, Card, PageTitle, Pill, inputClass } from '../components/ui'
 
 const order: ReadingStatus[] = ['reading', 'wantToRead', 'read', 'abandoned']
@@ -38,6 +39,7 @@ export function MyLibrary() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
         <GoalCard />
         {personal && canDesk && <LentOut />}
+        <KoreaderCard />
       </div>
 
       <ContinueReading />

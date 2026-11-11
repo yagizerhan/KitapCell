@@ -7,6 +7,7 @@ import { lookupIsbn, useCategories } from '../api/hooks'
 import type { CreateBookResult, NewBook } from '../api/types'
 import { Button, Card, Field, PageTitle, Pill, inputClass } from '../components/ui'
 import { extractIsbns } from '../lib/isbn'
+import { CameraScan } from '../components/CameraScan'
 
 type RowState = 'waiting' | 'working' | 'added' | 'copy' | 'notFound' | 'error'
 
@@ -84,6 +85,7 @@ export function BulkAdd() {
           <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={running} autoFocus
             placeholder={'9789750719387\n978-975-07-0215-4\n0451524934'} className={`${inputClass} h-auto py-2.5 font-mono text-sm`} />
         </Field>
+        <CameraScan className="h-10 self-start" label="Kamerayla bir tane daha ekle" onCode={(code) => setText((t) => `${t.trimEnd()}\n${code}\n`.trimStart())} />
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Kategori (hepsi için)">
             <select className={`${inputClass} h-11`} value={categoryId} onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : '')}>

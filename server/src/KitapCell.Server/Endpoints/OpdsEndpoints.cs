@@ -103,8 +103,8 @@ public static class OpdsEndpoints
                 .FirstOrDefaultAsync(f => f.Id == id);
             var full = row is null ? null : files.Resolve(row.RelativePath);
             if (row is null || full is null) return Results.NotFound();
-            var ext = row.Format == FileFormat.Pdf ? "pdf" : "epub";
-            var type = row.Format == FileFormat.Pdf ? "application/pdf" : "application/epub+zip";
+            var ext = FileFormats.Extension(row.Format).TrimStart('.');
+            var type = FileFormats.MimeType(row.Format);
             return Results.File(full, type, $"{SafeName(row.Edition!.Work!.Title)}.{ext}", enableRangeProcessing: true);
         });
 
@@ -163,7 +163,7 @@ public static class OpdsEndpoints
             foreach (var f in w.Files)
             {
                 var link = Link("http://opds-spec.org/acquisition/open-access", $"/opds/files/{f.Id}",
-                    f.Format == FileFormat.Pdf ? "application/pdf" : "application/epub+zip");
+                    FileFormats.MimeType(f.Format));
                 link.Add(new XAttribute("length", f.SizeBytes));
                 entry.Add(link);
             }
