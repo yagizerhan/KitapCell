@@ -98,3 +98,8 @@
     outline: none;
   }
 }
+
+/* Klasör yolu, adres gibi uzun kod parçaları dar ekranda satırı taşırmasın. */
+code {
+  overflow-wrap: anywhere;
+}

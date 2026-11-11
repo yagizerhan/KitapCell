@@ -40,7 +40,7 @@ export function BackupSection() {
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex-1">
+        <div className="min-w-0 flex-[1_1_240px]">
           <h2 className="m-0 text-base font-semibold">Yedekleme</h2>
           <p className="m-0 mt-1 text-sm text-muted">
             Veritabanı, kapaklar ve e-kitaplar tek zip dosyasında. Her gün otomatik yedek alınır, son 7'si saklanır.
