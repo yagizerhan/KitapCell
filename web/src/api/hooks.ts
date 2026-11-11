@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, qs, upload } from './client'
 import type {
   Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
@@ -37,10 +37,18 @@ export function useSetup() {
   })
 }
 
-export const useWorks = (q: string | undefined, availability: Availability, categoryId: number | undefined) =>
-  useQuery({
-    queryKey: ['works', q, availability, categoryId],
-    queryFn: () => api.get<Paged<WorkListItem>>(`/works${qs({ q, availability, categoryId, pageSize: 96 })}`),
+export type WorkSort = 'new' | 'title' | 'author' | 'year' | 'rating'
+
+const WORKS_PAGE = 48
+
+/** Katalog: sayfa sayfa yüklenir ("daha fazla" / kaydırınca). */
+export const useWorks = (q: string | undefined, availability: Availability, categoryId: number | undefined, sort: WorkSort) =>
+  useInfiniteQuery({
+    queryKey: ['works', q, availability, categoryId, sort],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      api.get<Paged<WorkListItem>>(`/works${qs({ q, availability, categoryId, sort, page: pageParam, pageSize: WORKS_PAGE })}`),
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
     placeholderData: (prev) => prev,
   })
 

@@ -1,4 +1,4 @@
-import type { ReadingStatus } from '../api/types'
+import type { CopyStatus, ReadingStatus } from '../api/types'
 
 export const roleLabels: Record<string, string> = {
   admin: 'Yönetici',
@@ -20,3 +20,7 @@ export const statusLabels: Record<ReadingStatus, string> = {
   wantToRead: 'Okuyacağım', reading: 'Okuyorum', read: 'Okudum', abandoned: 'Bıraktım',
 }
 
+
+export const copyStatusLabels: Record<CopyStatus, string> = {
+  available: 'Rafta', onLoan: 'Ödünçte', onHold: 'Ayırtıldı', lost: 'Kayıp', damaged: 'Hasarlı', withdrawn: 'Kayıttan düşüldü',
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { code128 } from './components/barcode'
 import { parseCsv, toMembers } from './lib/csv'
+import { extractIsbns } from './lib/isbn'
 
 describe('parseCsv', () => {
   it('ayırıcıyı ilk satırdan seçer ve tırnaklı alanları okur', () => {
@@ -59,5 +60,17 @@ describe('code128', () => {
 
   it('desteklenmeyen karakteri reddeder', () => {
     expect(() => code128('Ş')).toThrow()
+  })
+})
+
+describe('extractIsbns', () => {
+  it('tireli, boşluklu, ISBN-10 ve tekrarları ayıklar', () => {
+    const text = ['9789750719387', '978-975-07-0215-4, 0-8044-2957-x', 'çöp 12345', '9789750719387'].join('\n')
+    expect(extractIsbns(text)).toEqual(['9789750719387', '9789750702154', '080442957X'])
+  })
+
+  it('aynı satırda boşlukla ayrılmış kodları ve boşluklu tek kodu ayırt eder', () => {
+    expect(extractIsbns('978-0-451-52493-5 9780441172719 xyz 12')).toEqual(['9780451524935', '9780441172719'])
+    expect(extractIsbns('978 975 07 0215 4')).toEqual(['9789750702154'])
   })
 })

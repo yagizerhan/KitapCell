@@ -4,6 +4,7 @@ import { ScanBarcode } from 'lucide-react'
 import { useMe, useToday } from '../api/hooks'
 import { Card, Pill } from '../components/ui'
 import { ContinueReading } from '../components/ContinueReading'
+import { DueLists } from '../components/DueLists'
 import { Account } from './Account'
 import { MyLibrary } from './MyLibrary'
 
@@ -46,6 +47,8 @@ function StaffToday() {
         <Tile label="Gecikmiş" value={t?.overdue} badge={t && t.overdue > 0 ? <Pill tone="warn">Dikkat</Pill> : undefined} />
         <Tile label="Şu an ödünçte" value={t?.onLoan} note={t && t.copies > 0 ? `Toplam ${t.copies} kopya (oran %${Math.round((t.onLoan / t.copies) * 100)})` : undefined} />
       </div>
+
+      {me.data?.permissions.includes('circulation.desk') && <DueLists />}
 
       <ContinueReading />
     </div>

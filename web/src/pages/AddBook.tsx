@@ -85,7 +85,10 @@ export function AddBook() {
       <nav aria-label="Konum" className="text-sm">
         <Link to="/katalog" className="inline-flex items-center gap-1.5 no-underline"><ArrowLeft size={16} aria-hidden />Katalog</Link>
       </nav>
-      <PageTitle>Kitap ekle</PageTitle>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle>Kitap ekle</PageTitle>
+        <Link to="/kitap-ekle/toplu" className="text-sm">Çok kitap mı var? ISBN listesiyle toplu ekle →</Link>
+      </div>
 
       <Card className="flex flex-col gap-3 px-6 py-5">
         <h2 className="m-0 text-base font-semibold">1 · ISBN ile bul</h2>

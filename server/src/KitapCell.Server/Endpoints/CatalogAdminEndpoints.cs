@@ -8,6 +8,10 @@ namespace KitapCell.Server.Endpoints;
 
 public sealed record NewCopies(int Count, string? Location);
 
+public sealed record InventoryCopy(int Id, string Barcode, int WorkId, string Title, string? Location, CopyStatus Status);
+
+public sealed record InventoryApply(IReadOnlyList<int> MarkLost, IReadOnlyList<int> MarkFound);
+
 public sealed record CopyLabel(string Barcode, string Title, string? Author, string? Location);
 
 public sealed record CategoryInput(string Name, string? Icon, int? SortOrder);
@@ -62,6 +66,71 @@ public static class CatalogAdminEndpoints
             return Results.Ok(rows.OrderBy(r => codes.IndexOf(r.Barcode)));
         }).RequireAuthorization(Permissions.CatalogWrite);
 
+        // Katalog dışa aktarma: her kopya bir satır (kopyası olmayan eser tek satır). Excel için UTF-8 BOM + ';'.
+        g.MapGet("/works/export.csv", async (KitapCellDbContext db) =>
+        {
+            var works = await db.Works.AsNoTracking().OrderBy(w => w.SearchText)
+                .Select(w => new
+                {
+                    w.Id, w.Title, w.Subtitle, Category = w.Category!.Name, w.FirstPublishedYear, w.Language, w.RatingAvg,
+                    Authors = w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+                    Editions = w.Editions.Select(e => new
+                    {
+                        e.Isbn13, e.Publisher, e.PublishedYear, e.PageCount, HasFile = e.Files.Any(),
+                        Copies = e.Copies.OrderBy(c => c.Barcode).Select(c => new { c.Barcode, c.Location, c.Status }).ToList()
+                    }).ToList()
+                })
+                .AsSplitQuery()
+                .ToListAsync();
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Barkod;Kitap;Alt başlık;Yazarlar;Kategori;ISBN;Yayınevi;Basım yılı;İlk yayın;Sayfa;Dil;Raf;Durum;E-kitap;Puan");
+            string Line(params object?[] cells) => string.Join(';', cells.Select(c => ReportEndpoints.Csv(c?.ToString())));
+            foreach (var w in works)
+            {
+                var authors = string.Join(", ", w.Authors);
+                var rating = w.RatingAvg > 0 ? w.RatingAvg.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) : "";
+                if (w.Editions.Count == 0)
+                    sb.AppendLine(Line("", w.Title, w.Subtitle, authors, w.Category, "", "", "", w.FirstPublishedYear, "", w.Language, "", "kopya yok", "", rating));
+                foreach (var e in w.Editions)
+                {
+                    var file = e.HasFile ? "var" : "";
+                    if (e.Copies.Count == 0)
+                        sb.AppendLine(Line("", w.Title, w.Subtitle, authors, w.Category, e.Isbn13, e.Publisher, e.PublishedYear, w.FirstPublishedYear, e.PageCount, w.Language, "", "kopya yok", file, rating));
+                    foreach (var c in e.Copies)
+                        sb.AppendLine(Line(c.Barcode, w.Title, w.Subtitle, authors, w.Category, e.Isbn13, e.Publisher, e.PublishedYear, w.FirstPublishedYear, e.PageCount, w.Language, c.Location, CopyStatusText(c.Status), file, rating));
+                }
+            }
+            var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+            return Results.File(bytes, "text/csv; charset=utf-8", $"katalog-{DateTime.Now:yyyy-MM-dd}.csv");
+        }).RequireAuthorization(Permissions.CatalogWrite);
+
+        // ── Raf sayımı (envanter) ───────────────────────────────────────────
+        // Sayım tarayıcıda yürür (okutulanlar cihazda saklanır); sunucu kopya listesini verir ve sonucu uygular.
+        g.MapGet("/inventory", async (KitapCellDbContext db) =>
+            Results.Ok(await db.Copies.AsNoTracking().Where(c => c.Status != CopyStatus.Withdrawn)
+                .OrderBy(c => c.Location).ThenBy(c => c.Barcode)
+                .Select(c => new InventoryCopy(c.Id, c.Barcode, c.Edition!.WorkId, c.Edition.Work!.Title, c.Location, c.Status))
+                .ToListAsync()))
+            .RequireAuthorization(Permissions.CatalogWrite);
+
+        // Sayım sonucu: okutulmayanları kayıp, kayıp/hasarlı olup okutulanları rafta yap. Ödünçtekilere dokunulmaz.
+        g.MapPost("/inventory/apply", async (InventoryApply body, KitapCellDbContext db) =>
+        {
+            var ids = body.MarkLost.Concat(body.MarkFound).Distinct().ToList();
+            if (ids.Count > 20000) return Results.Problem(title: "Çok fazla kayıt.", statusCode: 400);
+            var copies = await db.Copies.Where(c => ids.Contains(c.Id)).ToListAsync();
+            int lost = 0, found = 0;
+            foreach (var c in copies)
+            {
+                if (body.MarkLost.Contains(c.Id) && c.Status == CopyStatus.Available) { c.Status = CopyStatus.Lost; lost++; }
+                else if (body.MarkFound.Contains(c.Id) && c.Status is CopyStatus.Lost or CopyStatus.Damaged) { c.Status = CopyStatus.Available; found++; }
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok(new { lost, found });
+        }).RequireAuthorization(Permissions.CatalogWrite)
+            .Audited("inventory.apply", details: a => a.OfType<InventoryApply>().FirstOrDefault() is { } x ? $"kayıp {x.MarkLost.Count}, bulundu {x.MarkFound.Count}" : null);
+
         // ── Kategoriler ─────────────────────────────────────────────────────
         g.MapPost("/categories", async (CategoryInput body, KitapCellDbContext db) =>
         {
@@ -104,6 +173,12 @@ public static class CatalogAdminEndpoints
         }).RequireAuthorization(Permissions.SettingsWrite)
             .Audited("category.delete");
     }
+
+    private static string CopyStatusText(CopyStatus s) => s switch
+    {
+        CopyStatus.Available => "Rafta", CopyStatus.OnLoan => "Ödünçte", CopyStatus.OnHold => "Ayırtıldı",
+        CopyStatus.Lost => "Kayıp", CopyStatus.Damaged => "Hasarlı", _ => "Kayıttan düşüldü"
+    };
 
     private static async Task<IResult> Run(Func<Task<IResult>> action)
     {

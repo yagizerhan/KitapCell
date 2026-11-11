@@ -20,6 +20,8 @@ const MemberCards = lazyRouteComponent(() => import('./pages/MemberCards'), 'Mem
 const MemberImport = lazyRouteComponent(() => import('./pages/MemberImport'), 'MemberImport')
 const EditBook = lazyRouteComponent(() => import('./pages/EditBook'), 'EditBook')
 const AddBook = lazyRouteComponent(() => import('./pages/AddBook'), 'AddBook')
+const Inventory = lazyRouteComponent(() => import('./pages/Inventory'), 'Inventory')
+const BulkAdd = lazyRouteComponent(() => import('./pages/BulkAdd'), 'BulkAdd')
 
 const rootRoute = createRootRoute({ component: Outlet })
 
@@ -32,7 +34,9 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id', component: BookDetail }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id/duzenle', component: EditBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle', component: AddBook }),
+    createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle/toplu', component: BulkAdd }),
     createRoute({ getParentRoute: () => appRoute, path: '/odunc', component: Desk }),
+    createRoute({ getParentRoute: () => appRoute, path: '/sayim', component: Inventory }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler', component: Members }),
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler/ice-aktar', component: MemberImport }),
     createRoute({ getParentRoute: () => appRoute, path: '/hesabim', component: Account }),

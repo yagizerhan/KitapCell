@@ -6,19 +6,16 @@ import { useAddCopies, useCancelMyHold, usePlaceMyHold, useDeleteCopy, useDelete
 import type { CopyDto, CopyStatus, WorkDetail } from '../api/types'
 import { BookCover, Button, Card, Pill, inputClass } from '../components/ui'
 import { QuickLend, Reviews, ShelfBox, Stars } from '../components/BookSocial'
+import { copyStatusLabels } from '../components/labels'
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' })
-
-const statusLabels: Record<CopyStatus, string> = {
-  available: 'Rafta', onLoan: 'Ödünçte', onHold: 'Ayırtıldı', lost: 'Kayıp', damaged: 'Hasarlı', withdrawn: 'Kayıttan düşüldü',
-}
 
 function CopyStatusPill({ copy }: { copy: CopyDto }) {
   if (copy.overdue) return <Pill tone="warn">Gecikmiş</Pill>
   if (copy.status === 'available') return <Pill tone="ok">Rafta</Pill>
   if (copy.status === 'onHold') return <Pill tone="accent">Ayırtıldı</Pill>
-  if (copy.status === 'lost' || copy.status === 'damaged') return <Pill tone="warn">{statusLabels[copy.status]}</Pill>
-  return <Pill tone="neutral">{statusLabels[copy.status]}</Pill>
+  if (copy.status === 'lost' || copy.status === 'damaged') return <Pill tone="warn">{copyStatusLabels[copy.status]}</Pill>
+  return <Pill tone="neutral">{copyStatusLabels[copy.status]}</Pill>
 }
 
 export function BookDetail() {
@@ -287,7 +284,7 @@ function CopyEditRow({ copy, workId, onDone }: { copy: CopyDto; workId: number; 
       </td>
       <td className="px-3 py-2">
         <select aria-label="Durum" value={status} disabled={locked} onChange={(e) => setStatus(e.target.value as CopyStatus)} className={`${inputClass} h-9 text-sm`}>
-          {(locked ? [copy.status] : editableStatuses).map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
+          {(locked ? [copy.status] : editableStatuses).map((s) => <option key={s} value={s}>{copyStatusLabels[s]}</option>)}
         </select>
       </td>
       <td className="px-3 py-2" colSpan={2}>

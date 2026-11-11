@@ -162,6 +162,47 @@ public sealed class ApiTests : IClassFixture<ApiTests.App>
         Assert.Contains("catalog.work.delete", audit);
     }
 
+    [Fact]
+    public async Task Catalog_sorts_pages_exports_and_inventory_marks_lost()
+    {
+        var admin = await AdminAsync();
+        var cats = await admin.GetFromJsonAsync<List<CategoryRow>>("/api/v1/categories");
+        foreach (var title in new[] { "Zeytin", "Çalıkuşu", "Ağaç" })
+        {
+            var r = await admin.PostAsJsonAsync("/api/v1/works", new
+            {
+                title, subtitle = (string?)null, authors = new[] { "Yazar" }, categoryId = cats![0].Id, description = (string?)null,
+                language = "tr", firstPublishedYear = 2000, isbn = (string?)null, publisher = (string?)null, publishedYear = 2000,
+                pageCount = 1, copies = 1, location = "S-1", source = "manual", coverUrl = (string?)null
+            });
+            Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        }
+
+        // Türkçe sıralama: Ağaç, Çalıkuşu, Zeytin (Ç, Z'den sonra değil C yanında).
+        var page = await admin.GetFromJsonAsync<PagedTitles>("/api/v1/works?sort=title&pageSize=200");
+        var titles = page!.Items.Select(i => i.Title).Where(t => t is "Zeytin" or "Çalıkuşu" or "Ağaç").ToList();
+        Assert.Equal(["Ağaç", "Çalıkuşu", "Zeytin"], titles);
+        var first = await admin.GetFromJsonAsync<PagedTitles>("/api/v1/works?sort=title&pageSize=1&page=2");
+        Assert.Single(first!.Items);
+
+        var csv = await admin.GetAsync("/api/v1/works/export.csv");
+        Assert.Equal("text/csv", csv.Content.Headers.ContentType!.MediaType);
+        var text = await csv.Content.ReadAsStringAsync();
+        Assert.Contains("Çalıkuşu", text);
+        Assert.StartsWith("Barkod;Kitap", text.TrimStart('﻿'));
+
+        var inv = await admin.GetFromJsonAsync<List<InvRow>>("/api/v1/inventory");
+        var zeytin = inv!.First(c => c.Title == "Zeytin");
+        var applied = await admin.PostAsJsonAsync("/api/v1/inventory/apply", new { markLost = new[] { zeytin.Id }, markFound = Array.Empty<int>() });
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        inv = await admin.GetFromJsonAsync<List<InvRow>>("/api/v1/inventory");
+        Assert.Equal("lost", inv!.First(c => c.Id == zeytin.Id).Status);
+    }
+
+    private sealed record PagedTitles(List<TitleRow> Items, int Total);
+    private sealed record TitleRow(string Title);
+    private sealed record InvRow(int Id, string Title, string Status);
+
     private sealed record CategoryRow(int Id, string Name);
     private sealed record CreatedBook(int WorkId);
 }

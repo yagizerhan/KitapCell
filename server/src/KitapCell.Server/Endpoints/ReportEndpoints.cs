@@ -130,7 +130,7 @@ public static class ReportEndpoints
     }
 
     /// <summary>Formül enjeksiyonunu (=, +, -, @ ile başlayan hücre) ve ayırıcıyı etkisizleştirir.</summary>
-    private static string Csv(string? s)
+    internal static string Csv(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
         if ("=+-@\t\r".Contains(s[0])) s = "'" + s;

@@ -46,7 +46,7 @@ public static class CatalogEndpoints
     {
         var g = api.MapGroup("").WithTags("Katalog");
 
-        g.MapGet("/works", async (string? q, int? categoryId, string? availability, int? page, int? pageSize,
+        g.MapGet("/works", async (string? q, int? categoryId, string? availability, int? page, int? pageSize, string? sort,
             ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {
             if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
@@ -85,8 +85,16 @@ public static class CatalogEndpoints
             };
 
             var total = await query.CountAsync();
-            var items = await query
-                .OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Title)
+            // Ada göre sıralamada Türkçe katlanmış metin kullanılır: "Çalıkuşu" C'lerin yanına düşer, Z'den sonraya değil.
+            IOrderedQueryable<Work> ordered = sort switch
+            {
+                "title" => query.OrderBy(w => w.SearchText),
+                "author" => query.OrderBy(w => w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.SortName).FirstOrDefault()).ThenBy(w => w.SearchText),
+                "year" => query.OrderByDescending(w => w.FirstPublishedYear).ThenBy(w => w.SearchText),
+                "rating" => query.OrderByDescending(w => w.RatingAvg).ThenByDescending(w => w.RatingCount),
+                _ => query.OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Title)
+            };
+            var items = await ordered
                 .Skip((p - 1) * size).Take(size)
                 .Select(w => new WorkListItem(
                     w.Id, w.Title,
