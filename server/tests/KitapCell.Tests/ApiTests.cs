@@ -74,6 +74,43 @@ public sealed class ApiTests : IClassFixture<ApiTests.App>
     }
 
     [Fact]
+    public async Task New_reading_and_catalog_endpoints_answer()
+    {
+        var c = await AdminAsync();
+        var cats = await c.GetFromJsonAsync<List<IdDto>>("/api/v1/categories");
+        var created = await c.PostAsJsonAsync("/api/v1/works", new
+        {
+            title = "Uç Testi " + Guid.NewGuid().ToString("N")[..6], authors = new[] { "Deneme Yazar" }, categoryId = cats![0].Id,
+            language = "tr", copies = 1, source = "manual", series = "Uç Serisi", seriesIndex = 1, tags = new[] { "uç", "deneme" }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var workId = (await created.Content.ReadFromJsonAsync<CreatedWorkDto>())!.WorkId;
+
+        var set = await c.PutAsJsonAsync($"/api/v1/me/books/{workId}", new { status = "read", rating = 3.5, review = "iyi", isPrivate = false, hasSpoilers = true });
+        Assert.True(set.IsSuccessStatusCode, await set.Content.ReadAsStringAsync());
+        var list = await c.PostAsJsonAsync("/api/v1/me/lists", new { name = "Uç listesi", isPublic = true });
+        var listId = (await list.Content.ReadFromJsonAsync<IdDto>())!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, (await c.PostAsJsonAsync($"/api/v1/me/lists/{listId}/items", new { workId })).StatusCode);
+
+        foreach (var url in new[]
+        {
+            "/api/v1/tags", "/api/v1/series", $"/api/v1/works/{workId}", $"/api/v1/works/{workId}/related", $"/api/v1/works/{workId}/reviews",
+            "/api/v1/me/lists", "/api/v1/lists", $"/api/v1/lists/{listId}", "/api/v1/me/stats", "/api/v1/me/stats?year=2026",
+            "/api/v1/me/annotations", "/api/v1/me/annotations?format=md", "/api/v1/me/export.csv", "/api/v1/me/books",
+            "/api/v1/works?sort=series&tagId=1", "/api/v1/authors/1"
+        })
+        {
+            var res = await c.GetAsync(url);
+            Assert.True(res.StatusCode == HttpStatusCode.OK, $"{url} → {(int)res.StatusCode} {await res.Content.ReadAsStringAsync()}");
+        }
+        var tags = await c.GetStringAsync("/api/v1/tags");
+        Assert.Contains("deneme", tags);
+    }
+
+    private sealed record IdDto(int Id);
+    private sealed record CreatedWorkDto(int WorkId);
+
+    [Fact]
     public async Task Changing_requests_without_csrf_header_are_rejected()
     {
         var c = Client(csrf: false);

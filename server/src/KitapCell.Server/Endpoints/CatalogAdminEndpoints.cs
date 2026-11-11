@@ -1,3 +1,4 @@
+using KitapCell.Application.Circulation;
 using KitapCell.Application.Catalog;
 using KitapCell.Domain;
 using KitapCell.Infrastructure;
@@ -39,13 +40,24 @@ public static class CatalogAdminEndpoints
             .RequireAuthorization(Permissions.CatalogDelete)
             .Audited("catalog.work.delete");
 
-        g.MapPost("/editions/{id:int}/copies", async (int id, NewCopies body, CatalogService catalog, CancellationToken ct) =>
-            await Run(async () => Results.Ok(new { barcodes = await catalog.AddCopiesAsync(id, body.Count, body.Location, ct) })))
+        g.MapPost("/editions/{id:int}/copies", async (int id, NewCopies body, CatalogService catalog, CirculationService circulation,
+            SettingsStore settings, KitapCellDbContext db, CancellationToken ct) => await Run(async () =>
+            {
+                var barcodes = await catalog.AddCopiesAsync(id, body.Count, body.Location, ct);
+                var workId = await db.Editions.Where(e => e.Id == id).Select(e => e.WorkId).FirstAsync(ct);
+                await circulation.SyncWorkAsync(workId, await settings.GetLoanPolicyAsync(ct), ct);
+                return Results.Ok(new { barcodes });
+            }))
             .RequireAuthorization(Permissions.CatalogWrite)
             .Audited("catalog.copy.add");
 
-        g.MapPatch("/copies/{id:int}", async (int id, CopyUpdate body, CatalogService catalog, CancellationToken ct) =>
-            await Run(async () => { await catalog.UpdateCopyAsync(id, body, ct); return Results.NoContent(); }))
+        g.MapPatch("/copies/{id:int}", async (int id, CopyUpdate body, CatalogService catalog, CirculationService circulation,
+            SettingsStore settings, CancellationToken ct) => await Run(async () =>
+            {
+                await catalog.UpdateCopyAsync(id, body, ct);
+                await circulation.SyncCopyAsync(id, await settings.GetLoanPolicyAsync(ct), ct);
+                return Results.NoContent();
+            }))
             .RequireAuthorization(Permissions.CatalogWrite)
             .Audited("catalog.copy.update", details: a => a.OfType<KitapCell.Application.Catalog.CopyUpdate>().FirstOrDefault()?.Status.ToString());
 

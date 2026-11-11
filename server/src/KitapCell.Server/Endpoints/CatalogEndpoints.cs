@@ -13,7 +13,8 @@ public enum AvailabilityFilter { Any, Available, OnLoan, Digital }
 
 public sealed record WorkListItem(
     int Id, string Title, IReadOnlyList<string> Authors, string Category, int? Year,
-    int CopiesTotal, int CopiesAvailable, bool HasDigital, double RatingAvg, int? CoverEditionId);
+    int CopiesTotal, int CopiesAvailable, bool HasDigital, double RatingAvg, int? CoverEditionId,
+    string? Series = null, decimal? SeriesIndex = null);
 
 public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
@@ -27,12 +28,27 @@ public sealed record FileDto(int Id, FileFormat Format, long SizeBytes);
 
 public sealed record WorkDetail(int Id, string Title, string? Subtitle, IReadOnlyList<string> Authors,
     string Category, string? Description, string Language, int? Year, double RatingAvg, int RatingCount,
-    IReadOnlyList<EditionDto> Editions, int CategoryId, int HoldsWaiting, MyWorkStatus? Me);
+    IReadOnlyList<EditionDto> Editions, int CategoryId, int HoldsWaiting, MyWorkStatus? Me,
+    SeriesRef? Series, IReadOnlyList<TagDto> Tags, IReadOnlyList<AuthorRef> AuthorRefs);
+
+public sealed record AuthorRef(int Id, string Name, AuthorRole Role);
+
+public sealed record SeriesRef(int Id, string Name, decimal? Index);
+
+public sealed record TagDto(int Id, string Name, int WorkCount);
+
+public sealed record SeriesDto(int Id, string Name, int WorkCount);
+
+/// <summary>Kitap sayfasının altı: aynı seriden, aynı yazardan, "bunu okuyanlar şunları da okudu".</summary>
+public sealed record RelatedWorks(IReadOnlyList<WorkListItem> Series, IReadOnlyList<WorkListItem> SameAuthor, IReadOnlyList<WorkListItem> ReadersAlsoRead);
 
 /// <summary>Giriş yapan kişinin bu kitapla ilişkisi: ayırtması ve kendisindeki ödünç.</summary>
 public sealed record MyWorkStatus(HoldDto? Hold, DateTimeOffset? LoanDueAt, MyShelfDto? Shelf);
 
-public sealed record MyShelfDto(ReadingStatus Status, int? Rating, string? Review);
+public sealed record MyShelfDto(ReadingStatus Status, double? Rating, string? Review, bool IsPrivate, bool HasSpoilers,
+    IReadOnlyList<ReadThroughDto> Reads);
+
+public sealed record ReadThroughDto(int Id, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, bool Abandoned, ReadFormat Format, int? CurrentPage);
 
 public sealed record CategoryDto(int Id, string Name, string Icon, int WorkCount);
 
@@ -47,7 +63,7 @@ public static class CatalogEndpoints
         var g = api.MapGroup("").WithTags("Katalog");
 
         g.MapGet("/works", async (string? q, int? categoryId, string? availability, int? page, int? pageSize, string? sort,
-            ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+            int? tagId, int? seriesId, int? authorId, ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
         {
             if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
             // JSON'daki gibi camelCase gelir ("onLoan"); sorgu dizesinde de büyük/küçük harfe duyarsız oku.
@@ -75,6 +91,9 @@ public static class CatalogEndpoints
                     : textQuery;
             }
             if (categoryId is not null) query = query.Where(w => w.CategoryId == categoryId);
+            if (tagId is not null) query = query.Where(w => w.Tags.Any(t => t.TagId == tagId));
+            if (seriesId is not null) query = query.Where(w => w.SeriesId == seriesId);
+            if (authorId is not null) query = query.Where(w => w.Authors.Any(a => a.AuthorId == authorId));
             query = filter switch
             {
                 AvailabilityFilter.Available => query.Where(w => w.Editions.Any(e => e.Copies.Any(c => c.Status == CopyStatus.Available))),
@@ -91,20 +110,14 @@ public static class CatalogEndpoints
                 "title" => query.OrderBy(w => w.SearchText),
                 "author" => query.OrderBy(w => w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.SortName).FirstOrDefault()).ThenBy(w => w.SearchText),
                 "year" => query.OrderByDescending(w => w.FirstPublishedYear).ThenBy(w => w.SearchText),
-                "rating" => query.OrderByDescending(w => w.RatingAvg).ThenByDescending(w => w.RatingCount),
+                "series" => query.OrderBy(w => w.SeriesIndex == null).ThenBy(w => w.SeriesIndex).ThenBy(w => w.FirstPublishedYear).ThenBy(w => w.SearchText),
+                // Bayes ortalaması: az puanlı kitaplar 3,5 ortalamaya doğru çekilir; tek 5 yıldız 40 kişinin 4,6'sını geçemez.
+                "rating" => query.OrderByDescending(w => (w.RatingAvg * w.RatingCount + 3.5 * 5) / (w.RatingCount + 5)).ThenByDescending(w => w.RatingCount),
                 _ => query.OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Title)
             };
             var items = await ordered
                 .Skip((p - 1) * size).Take(size)
-                .Select(w => new WorkListItem(
-                    w.Id, w.Title,
-                    w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
-                    w.Category!.Name, w.FirstPublishedYear,
-                    w.Editions.SelectMany(e => e.Copies).Count(c => c.Status != CopyStatus.Withdrawn),
-                    w.Editions.SelectMany(e => e.Copies).Count(c => c.Status == CopyStatus.Available),
-                    w.Editions.Any(e => e.Files.Any()),
-                    w.RatingAvg,
-                    w.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault()))
+                .Select(ListItem)
                 .ToListAsync();
 
             return Results.Ok(new Paged<WorkListItem>(items, total, p, size));
@@ -119,6 +132,8 @@ public static class CatalogEndpoints
                 .Include(w => w.Authors).ThenInclude(a => a.Author)
                 .Include(w => w.Editions).ThenInclude(e => e.Copies)
                 .Include(w => w.Editions).ThenInclude(e => e.Files)
+                .Include(w => w.Series)
+                .Include(w => w.Tags).ThenInclude(t => t.Tag)
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(w => w.Id == id);
             if (work is null) return Results.NotFound();
@@ -139,8 +154,11 @@ public static class CatalogEndpoints
             }
             if (user.UserId() is { } uid)
             {
+                var reads = await db.ReadThroughs.AsNoTracking().Where(r => r.UserId == uid && r.WorkId == id)
+                    .OrderByDescending(r => r.StartedAt ?? r.FinishedAt).ThenByDescending(r => r.Id)
+                    .Select(r => new ReadThroughDto(r.Id, r.StartedAt, r.FinishedAt, r.Abandoned, r.Format, r.CurrentPage)).ToListAsync();
                 var shelfRow = await db.UserBooks.AsNoTracking().Where(x => x.UserId == uid && x.WorkId == id)
-                    .Select(x => new MyShelfDto(x.Status, x.Rating, x.Review)).FirstOrDefaultAsync();
+                    .Select(x => new MyShelfDto(x.Status, x.Rating / 2.0, x.Review, x.IsPrivate, x.HasSpoilers, reads)).FirstOrDefaultAsync();
                 mine = (mine ?? new MyWorkStatus(null, null, null)) with { Shelf = shelfRow };
             }
 
@@ -161,8 +179,80 @@ public static class CatalogEndpoints
                             loan?.IsOverdue(now) ?? false, showBorrower ? loan?.Borrower?.DisplayName : null, c.Note);
                     }).ToList(),
                     e.Files.Select(f => new FileDto(f.Id, f.Format, f.SizeBytes)).ToList())).ToList(),
-                work.CategoryId, holdsWaiting, mine));
+                work.CategoryId, holdsWaiting, mine,
+                work.Series is null ? null : new SeriesRef(work.Series.Id, work.Series.Name, work.SeriesIndex),
+                work.Tags.Select(t => new TagDto(t.TagId, t.Tag!.Name, 0)).OrderBy(t => t.Name).ToList(),
+                work.Authors.OrderBy(a => a.Position).Select(a => new AuthorRef(a.AuthorId, a.Author!.Name, a.Role)).ToList()));
         });
+
+        g.MapGet("/works/{id:int}/related", async (int id, ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var work = await db.Works.AsNoTracking().Where(w => w.Id == id)
+                .Select(w => new { w.SeriesId, Authors = w.Authors.Where(a => a.Role == AuthorRole.Author).Select(a => a.AuthorId).ToList() })
+                .FirstOrDefaultAsync();
+            if (work is null) return Results.NotFound();
+            var series = work.SeriesId is null ? [] : await db.Works.AsNoTracking()
+                .Where(w => w.SeriesId == work.SeriesId)
+                .OrderBy(w => w.SeriesIndex == null).ThenBy(w => w.SeriesIndex).ThenBy(w => w.FirstPublishedYear)
+                .Take(50).Select(ListItem).ToListAsync();
+            var sameAuthor = await db.Works.AsNoTracking()
+                .Where(w => w.Id != id && (work.SeriesId == null || w.SeriesId != work.SeriesId)
+                            && w.Authors.Any(a => work.Authors.Contains(a.AuthorId)))
+                .OrderByDescending(w => w.RatingCount).ThenBy(w => w.SearchText)
+                .Take(12).Select(ListItem).ToListAsync();
+            // Birlikte okunma: bu kitabı okuyan/okuyan kişilerin en çok okuduğu diğer kitaplar.
+            var readers = db.UserBooks.Where(x => x.WorkId == id && x.Status != ReadingStatus.WantToRead).Select(x => x.UserId);
+            var also = await db.UserBooks.AsNoTracking()
+                .Where(x => x.WorkId != id && x.Status != ReadingStatus.WantToRead && readers.Contains(x.UserId))
+                .GroupBy(x => x.WorkId)
+                .Select(g => new { WorkId = g.Key, Count = g.Count(), Avg = g.Average(x => (double?)x.Rating) ?? 0 })
+                .Where(x => x.Count >= 1)
+                .OrderByDescending(x => x.Count).ThenByDescending(x => x.Avg)
+                .Take(12).Select(x => x.WorkId).ToListAsync();
+            var alsoItems = await db.Works.AsNoTracking().Where(w => also.Contains(w.Id)).Select(ListItem).ToListAsync();
+            alsoItems = alsoItems.OrderBy(w => also.IndexOf(w.Id)).ToList();
+            return Results.Ok(new RelatedWorks(series, sameAuthor, alsoItems));
+        });
+
+        g.MapGet("/tags", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var list = await db.Tags.AsNoTracking()
+                .Select(t => new { t.Id, t.Name, Count = db.WorkTags.Count(x => x.TagId == t.Id) })
+                .Where(t => t.Count > 0)
+                .OrderByDescending(t => t.Count).ThenBy(t => t.Name)
+                .ToListAsync();
+            return Results.Ok(list.Select(t => new TagDto(t.Id, t.Name, t.Count)));
+        });
+
+        g.MapGet("/series", async (ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var list = await db.Series.AsNoTracking()
+                .Select(s => new { s.Id, s.Name, Count = db.Works.Count(w => w.SeriesId == s.Id) })
+                .Where(s => s.Count > 0)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+            return Results.Ok(list.Select(s => new SeriesDto(s.Id, s.Name, s.Count)));
+        });
+
+        g.MapGet("/authors/{id:int}", async (int id, ClaimsPrincipal user, KitapCellDbContext db, SettingsStore settings) =>
+        {
+            if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
+            var author = await db.Authors.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.Id, a.Name, a.Bio }).FirstOrDefaultAsync();
+            if (author is null) return Results.NotFound();
+            var works = await db.Works.AsNoTracking().Where(w => w.Authors.Any(a => a.AuthorId == id))
+                .OrderBy(w => w.FirstPublishedYear == null).ThenBy(w => w.FirstPublishedYear).Select(ListItem).ToListAsync();
+            return Results.Ok(new { author.Id, author.Name, author.Bio, Works = works });
+        });
+
+        g.MapPost("/works/bulk", async (BulkWorkUpdate body, CatalogService catalog, CancellationToken ct) =>
+        {
+            try { return Results.Ok(new { updated = await catalog.BulkUpdateAsync(body, ct) }); }
+            catch (CatalogValidationException ex) { return Results.ValidationProblem(ex.Errors.ToDictionary(), title: "Bilgileri kontrol edin."); }
+        }).RequireAuthorization(Permissions.CatalogWrite).Audited("catalog.work.bulk", details: a => string.Join(',',
+            a.OfType<BulkWorkUpdate>().FirstOrDefault()?.WorkIds ?? []));
 
         // ISBN ile bilgi bul: önce bu kütüphanede var mı, sonra Open Library → Google Books.
         g.MapGet("/lookup/isbn/{isbn}", async (string isbn, KitapCellDbContext db, MetadataLookup lookup, CancellationToken ct) =>
@@ -237,7 +327,19 @@ public static class CatalogEndpoints
         });
     }
 
-    private static async Task<bool> CanReadCatalog(ClaimsPrincipal user, SettingsStore settings) =>
+    /// <summary>Katalog listesindeki satır; liste, seri, yazar ve öneri şeritlerinde aynı biçim.</summary>
+    internal static readonly System.Linq.Expressions.Expression<Func<Work, WorkListItem>> ListItem = w => new WorkListItem(
+        w.Id, w.Title,
+        w.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
+        w.Category!.Name, w.FirstPublishedYear,
+        w.Editions.SelectMany(e => e.Copies).Count(c => c.Status != CopyStatus.Withdrawn),
+        w.Editions.SelectMany(e => e.Copies).Count(c => c.Status == CopyStatus.Available),
+        w.Editions.Any(e => e.Files.Any()),
+        w.RatingAvg,
+        w.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
+        w.Series != null ? w.Series.Name : null, w.SeriesIndex);
+
+    internal static async Task<bool> CanReadCatalog(ClaimsPrincipal user, SettingsStore settings) =>
         user.HasClaim(AuthClaims.Permission, Permissions.CatalogRead)
         || await settings.GetAsync(GuestAccessKey, GuestAccess.None) >= GuestAccess.Catalog;
 }

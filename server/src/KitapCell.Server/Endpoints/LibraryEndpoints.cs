@@ -8,13 +8,13 @@ using Microsoft.EntityFrameworkCore;
 namespace KitapCell.Server.Endpoints;
 
 public sealed record MyBookDto(int WorkId, string Title, IReadOnlyList<string> Authors, int? CoverEditionId, ReadingStatus Status,
-    int? Rating, string? Review, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset UpdatedAt);
+    double? Rating, string? Review, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset UpdatedAt, int? PageCount, int? CurrentPage);
 
 public sealed record GoalDto(int Year, int? Target, int Read);
 
 public sealed record GoalInput(int Year, int Target);
 
-public sealed record ReviewDto(string UserName, int? Rating, string? Review, DateTimeOffset UpdatedAt);
+public sealed record ReviewDto(int UserId, string UserName, double? Rating, string? Review, DateTimeOffset UpdatedAt, bool HasSpoilers, bool IsMine);
 
 public sealed record BorrowerRow(int Id, string DisplayName, string? Phone, string? MemberNo, bool IsMember, int ActiveLoans);
 
@@ -26,6 +26,13 @@ public sealed record OpenLoanRow(int LoanId, string Barcode, int WorkId, string 
 /// <summary>Kişisel kitaplık (okuma durumu, puan, hedef), yorumlar ve hesabı olmayanlara ödünç ("kime verdim").</summary>
 public static class LibraryEndpoints
 {
+    /// <summary>"Ayşe Kaya" → "Ayşe K."</summary>
+    internal static string ShortName(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length < 2 ? (parts.FirstOrDefault() ?? "Bir okur") : $"{parts[0]} {char.ToUpper(parts[^1][0], new System.Globalization.CultureInfo("tr-TR"))}.";
+    }
+
     public static void MapLibraryEndpoints(this RouteGroupBuilder api)
     {
         var me = api.MapGroup("/me").WithTags("Kitaplığım").RequireAuthorization();
@@ -39,7 +46,10 @@ public static class LibraryEndpoints
                 .Select(x => new MyBookDto(x.WorkId, x.Work!.Title,
                     x.Work.Authors.OrderBy(a => a.Position).Select(a => a.Author!.Name).ToList(),
                     x.Work.Editions.Where(e => e.CoverPath != null).Select(e => (int?)e.Id).FirstOrDefault(),
-                    x.Status, x.Rating, x.Review, x.StartedAt, x.FinishedAt, x.UpdatedAt))
+                    x.Status, x.Rating / 2.0, x.Review, x.StartedAt, x.FinishedAt, x.UpdatedAt,
+                    x.Work.Editions.Max(e => e.PageCount),
+                    db.ReadThroughs.Where(r => r.UserId == userId && r.WorkId == x.WorkId && r.FinishedAt == null && !r.Abandoned)
+                        .OrderByDescending(r => r.Id).Select(r => r.CurrentPage).FirstOrDefault()))
                 .ToListAsync();
             return Results.Ok(rows);
         });
@@ -49,7 +59,7 @@ public static class LibraryEndpoints
             try
             {
                 var row = await shelf.SetAsync(user.UserId()!.Value, workId, body);
-                return Results.Ok(new { row.Status, row.Rating, row.StartedAt, row.FinishedAt });
+                return Results.Ok(new { row.Status, Rating = ShelfService.ToStars(row.Rating), row.StartedAt, row.FinishedAt });
             }
             catch (ShelfException ex) { return Results.Problem(title: ex.Message, statusCode: 400); }
             catch (KeyNotFoundException) { return Results.NotFound(); }
@@ -67,8 +77,9 @@ public static class LibraryEndpoints
             var y = year ?? TimeZoneInfo.ConvertTime(clock.GetUtcNow(), clock.LocalTimeZone).Year;
             var target = await db.ReadingGoals.AsNoTracking().Where(g => g.UserId == userId && g.Year == y)
                 .Select(g => (int?)g.Target).FirstOrDefaultAsync();
-            var finished = await db.UserBooks.AsNoTracking()
-                .Where(x => x.UserId == userId && x.Status == ReadingStatus.Read && x.FinishedAt != null)
+            // Yeniden okumalar da sayılır (Goodreads'teki gibi); bırakılanlar sayılmaz.
+            var finished = await db.ReadThroughs.AsNoTracking()
+                .Where(x => x.UserId == userId && !x.Abandoned && x.FinishedAt != null)
                 .Select(x => x.FinishedAt!.Value).ToListAsync();
             var read = finished.Count(f => TimeZoneInfo.ConvertTime(f, clock.LocalTimeZone).Year == y);
             return Results.Ok(new GoalDto(y, target, read));
@@ -92,13 +103,27 @@ public static class LibraryEndpoints
             var canRead = user.HasClaim(AuthClaims.Permission, Permissions.CatalogRead)
                           || await settings.GetAsync(CatalogEndpoints.GuestAccessKey, GuestAccess.None) >= GuestAccess.Catalog;
             if (!canRead) return Results.Unauthorized();
+            // Gizli yorumlar sadece sahibine görünür; puanları ortalamaya isimsiz katılır.
+            // Giriş yapmamış misafirler okurların tam adını görmez (okulda çocuklar var): "Ayşe K."
+            var me = user.UserId();
             var rows = await db.UserBooks.AsNoTracking()
-                .Where(x => x.WorkId == id && (x.Review != null || x.Rating != null))
-                .OrderByDescending(x => x.Review != null).ThenByDescending(x => x.UpdatedAt).Take(100)
-                .Select(x => new ReviewDto(x.User!.DisplayName, x.Rating, x.Review, x.UpdatedAt))
+                .Where(x => x.WorkId == id && x.Review != null && (!x.IsPrivate || x.UserId == me))
+                .OrderByDescending(x => x.UserId == me).ThenByDescending(x => x.UpdatedAt).Take(100)
+                .Select(x => new { x.UserId, x.User!.DisplayName, x.Rating, x.Review, x.UpdatedAt, x.HasSpoilers })
                 .ToListAsync();
-            return Results.Ok(rows);
+            return Results.Ok(rows.Select(x => new ReviewDto(x.UserId, me is null ? ShortName(x.DisplayName) : x.DisplayName,
+                ShelfService.ToStars(x.Rating), x.Review, x.UpdatedAt, x.HasSpoilers, x.UserId == me)));
         }).WithTags("Katalog");
+
+        // Uygunsuz yorumu kaldırma (puan kalır). Denetim günlüğüne yazılır.
+        api.MapDelete("/works/{id:int}/reviews/{userId:int}", async (int id, int userId, KitapCellDbContext db) =>
+        {
+            var row = await db.UserBooks.FirstOrDefaultAsync(x => x.WorkId == id && x.UserId == userId);
+            if (row?.Review is null) return Results.NotFound();
+            row.Review = null;
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        }).WithTags("Katalog").RequireAuthorization(Permissions.CatalogWrite).Audited("review.remove");
 
         // ── Ödünç verilen kişiler ve açık ödünçler ───────────────────────────
         var desk = api.MapGroup("").WithTags("Dolaşım").RequireAuthorization(Permissions.CirculationDesk);

@@ -5,13 +5,14 @@ import { ApiError } from '../api/client'
 import { lookupIsbn, useCategories, useCreateBook } from '../api/hooks'
 import type { BookMetadata, NewBook } from '../api/types'
 import { BookCover, Button, Card, Field, PageTitle, Pill, inputClass } from '../components/ui'
+import { SeriesTagsFields, splitTags, toIndex } from '../components/SeriesTagsFields'
 
-type Form = Omit<NewBook, 'authors' | 'categoryId'> & { authors: string; categoryId: number | '' }
+type Form = Omit<NewBook, 'authors' | 'categoryId' | 'series' | 'seriesIndex' | 'tags'> & { authors: string; categoryId: number | ''; series: string; seriesIndex: string; tags: string }
 
 const empty: Form = {
   title: '', subtitle: null, authors: '', categoryId: '', description: null, language: 'tr',
   firstPublishedYear: null, isbn: null, publisher: null, publishedYear: null, pageCount: null,
-  copies: 1, location: null, source: 'manual', coverUrl: null,
+  copies: 1, location: null, source: 'manual', coverUrl: null, series: '', seriesIndex: '', tags: '',
 }
 
 const sourceLabel: Record<BookMetadata['source'], string> = {
@@ -72,6 +73,7 @@ export function AddBook() {
       ...form,
       categoryId: form.categoryId,
       authors: form.authors.split(',').map((a) => a.trim()).filter(Boolean),
+      series: form.series.trim() || null, seriesIndex: toIndex(form.seriesIndex), tags: splitTags(form.tags),
     })
     await navigate({ to: '/kitap/$id', params: { id: String(result.workId) } })
   }
@@ -136,6 +138,8 @@ export function AddBook() {
                 <Field label="Yayınevi"><input className={inputClass} value={form.publisher ?? ''} onChange={(e) => set('publisher', e.target.value || null)} /></Field>
                 <Field label="Basım yılı"><input inputMode="numeric" className={inputClass} value={form.publishedYear ?? ''} onChange={(e) => set('publishedYear', toNum(e.target.value))} /></Field>
                 <Field label="Sayfa"><input inputMode="numeric" className={inputClass} value={form.pageCount ?? ''} onChange={(e) => set('pageCount', toNum(e.target.value))} /></Field>
+                <SeriesTagsFields series={form.series} seriesIndex={form.seriesIndex} tags={form.tags}
+                  onChange={(p) => setForm((f) => (f ? { ...f, ...p } : f))} />
                 <Field label="Dil">
                   <select className={inputClass} value={form.language} onChange={(e) => set('language', e.target.value)}>
                     <option value="tr">Türkçe</option><option value="en">İngilizce</option><option value="de">Almanca</option><option value="fr">Fransızca</option>

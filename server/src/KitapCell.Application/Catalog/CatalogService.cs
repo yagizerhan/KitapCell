@@ -18,7 +18,10 @@ public sealed record NewBook(
     int Copies,
     string? Location,
     MetadataSource Source = MetadataSource.Manual,
-    string? CoverUrl = null);
+    string? CoverUrl = null,
+    string? Series = null,
+    decimal? SeriesIndex = null,
+    IReadOnlyList<string>? Tags = null);
 
 public sealed record CreateBookResult(int WorkId, int EditionId, IReadOnlyList<string> Barcodes, bool AddedToExisting);
 
@@ -34,7 +37,19 @@ public sealed record WorkUpdate(
     string? Isbn,
     string? Publisher,
     int? PublishedYear,
-    int? PageCount);
+    int? PageCount,
+    string? Series = null,
+    decimal? SeriesIndex = null,
+    IReadOnlyList<string>? Tags = null);
+
+/// <summary>Seçili kitaplara toplu değişiklik. Boş alanlara dokunulmaz.</summary>
+public sealed record BulkWorkUpdate(
+    IReadOnlyList<int> WorkIds,
+    int? CategoryId = null,
+    IReadOnlyList<string>? AddTags = null,
+    IReadOnlyList<string>? RemoveTags = null,
+    string? Series = null,
+    string? Language = null);
 
 public sealed record CopyUpdate(string? Location, CopyStatus Status, string? Note);
 
@@ -98,6 +113,8 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
             work.Authors.Add(new WorkAuthor { Author = author, Role = AuthorRole.Author, Position = position++ });
         }
 
+        await ApplySeriesAsync(work, input.Series, input.SeriesIndex, ct);
+        await ApplyTagsAsync(work, input.Tags ?? [], ct);
         work.RefreshSearchText();
 
         var edition = new Edition
@@ -130,6 +147,8 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
         var work = await db.Works
             .Include(w => w.Authors).ThenInclude(a => a.Author)
             .Include(w => w.Editions)
+            .Include(w => w.Series)
+            .Include(w => w.Tags).ThenInclude(t => t.Tag)
             .FirstOrDefaultAsync(w => w.Id == workId, ct)
             ?? throw new KeyNotFoundException();
 
@@ -162,6 +181,8 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
                          ?? new Author { Name = name, SortName = SortNameOf(name) };
             work.Authors.Add(new WorkAuthor { Author = author, Role = AuthorRole.Author, Position = position++ });
         }
+        await ApplySeriesAsync(work, input.Series, input.SeriesIndex, ct);
+        if (input.Tags is not null) await ApplyTagsAsync(work, input.Tags, ct);
         work.RefreshSearchText();
 
         edition!.Isbn13 = isbn;
@@ -169,6 +190,71 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
         edition.PublishedYear = input.PublishedYear;
         edition.PageCount = input.PageCount;
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Seçili kitaplara toplu kategori, etiket, seri ya da dil. Değişen kitap sayısını döner.</summary>
+    public async Task<int> BulkUpdateAsync(BulkWorkUpdate input, CancellationToken ct = default)
+    {
+        if (input.WorkIds.Count is 0 or > 1000)
+            throw new CatalogValidationException(new Dictionary<string, string[]> { ["workIds"] = ["1–1000 kitap seçilmeli."] });
+        if (input.CategoryId is { } cat && !await db.Categories.AnyAsync(c => c.Id == cat, ct))
+            throw new CatalogValidationException(new Dictionary<string, string[]> { ["categoryId"] = ["Kategori bulunamadı."] });
+        var works = await db.Works
+            .Include(w => w.Authors).ThenInclude(a => a.Author)
+            .Include(w => w.Series)
+            .Include(w => w.Tags).ThenInclude(t => t.Tag)
+            .Where(w => input.WorkIds.Contains(w.Id)).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var removeKeys = (input.RemoveTags ?? []).Select(TextFold.Fold).ToHashSet();
+        foreach (var work in works)
+        {
+            if (input.CategoryId is { } c) work.CategoryId = c;
+            if (!string.IsNullOrWhiteSpace(input.Language)) work.Language = input.Language.Trim();
+            if (!string.IsNullOrWhiteSpace(input.Series)) await ApplySeriesAsync(work, input.Series, work.SeriesIndex, ct);
+            var names = work.Tags.Select(t => t.Tag!.Name).Where(n => !removeKeys.Contains(TextFold.Fold(n)))
+                .Concat(input.AddTags ?? []).ToList();
+            await ApplyTagsAsync(work, names, ct);
+            work.RefreshSearchText();
+            work.UpdatedAt = now;
+        }
+        await db.SaveChangesAsync(ct);
+        return works.Count;
+    }
+
+    private async Task ApplySeriesAsync(Work work, string? name, decimal? index, CancellationToken ct)
+    {
+        name = Clean(name);
+        if (name is null) { work.SeriesId = null; work.Series = null; work.SeriesIndex = null; return; }
+        if (name.Length > 300) name = name[..300];
+        var key = TextFold.Fold(name);
+        var series = await db.Series.FirstOrDefaultAsync(s => s.NameKey == key, ct)
+                     ?? db.Series.Local.FirstOrDefault(s => s.NameKey == key)
+                     ?? new Series { Name = name, NameKey = key };
+        work.Series = series;
+        work.SeriesIndex = index is >= 0 and < 10000 ? index : null;
+    }
+
+    /// <summary>Etiket listesini baştan kurar; aynı etiketin farklı yazılışları ("Polisiye", "polisiye") birleşir.</summary>
+    private async Task ApplyTagsAsync(Work work, IReadOnlyList<string> names, CancellationToken ct)
+    {
+        var wanted = new Dictionary<string, string>();
+        foreach (var raw in names)
+        {
+            var n = raw.Trim().TrimStart('#');
+            if (n.Length == 0) continue;
+            if (n.Length > 60) n = n[..60];
+            var key = TextFold.Fold(n);
+            if (key.Length > 0 && wanted.Count < 30) wanted.TryAdd(key, n);
+        }
+        work.Tags.RemoveAll(t => t.Tag is null || !wanted.ContainsKey(t.Tag.NameKey));
+        foreach (var (key, name) in wanted)
+        {
+            if (work.Tags.Any(t => t.Tag!.NameKey == key)) continue;
+            var tag = await db.Tags.FirstOrDefaultAsync(t => t.NameKey == key, ct)
+                      ?? db.Tags.Local.FirstOrDefault(t => t.NameKey == key)
+                      ?? new Tag { Name = name, NameKey = key };
+            work.Tags.Add(new WorkTag { Work = work, Tag = tag });
+        }
     }
 
     /// <summary>

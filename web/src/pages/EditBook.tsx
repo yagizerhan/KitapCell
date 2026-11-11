@@ -5,8 +5,9 @@ import { ApiError } from '../api/client'
 import { useCategories, useDeleteWork, useMe, useUpdateWork, useWork } from '../api/hooks'
 import type { WorkDetail, WorkUpdate } from '../api/types'
 import { Button, Card, Field, PageTitle, inputClass } from '../components/ui'
+import { SeriesTagsFields, splitTags, toIndex } from '../components/SeriesTagsFields'
 
-type Form = Omit<WorkUpdate, 'authors'> & { authors: string }
+type Form = Omit<WorkUpdate, 'authors' | 'series' | 'seriesIndex' | 'tags'> & { authors: string; series: string; seriesIndex: string; tags: string }
 
 const toNum = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
@@ -25,6 +26,9 @@ function toForm(w: WorkDetail): Form {
     publisher: e?.publisher ?? null,
     publishedYear: e?.publishedYear ?? null,
     pageCount: e?.pageCount ?? null,
+    series: w.series?.name ?? '',
+    seriesIndex: w.series?.index?.toString() ?? '',
+    tags: w.tags.map((t) => t.name).join(', '),
   }
 }
 
@@ -52,7 +56,10 @@ function EditForm({ work }: { work: WorkDetail }) {
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     update.mutate(
-      { ...form, authors: form.authors.split(',').map((a) => a.trim()).filter(Boolean) },
+      {
+        ...form, authors: form.authors.split(',').map((a) => a.trim()).filter(Boolean),
+        series: form.series.trim() || null, seriesIndex: toIndex(form.seriesIndex), tags: splitTags(form.tags),
+      },
       { onSuccess: () => navigate({ to: '/kitap/$id', params: { id: String(work.id) } }) },
     )
   }
@@ -94,6 +101,8 @@ function EditForm({ work }: { work: WorkDetail }) {
         <Field label="Yayınevi"><input className={inputClass} value={form.publisher ?? ''} onChange={(e) => set('publisher', e.target.value || null)} /></Field>
         <Field label="Basım yılı"><input inputMode="numeric" className={inputClass} value={form.publishedYear ?? ''} onChange={(e) => set('publishedYear', toNum(e.target.value))} /></Field>
         <Field label="Sayfa"><input inputMode="numeric" className={inputClass} value={form.pageCount ?? ''} onChange={(e) => set('pageCount', toNum(e.target.value))} /></Field>
+        <SeriesTagsFields series={form.series} seriesIndex={form.seriesIndex} tags={form.tags}
+          onChange={(p) => setForm((f) => ({ ...f, ...p }))} />
         <div className="col-span-full">
           <Field label="Açıklama">
             <textarea rows={5} className={`${inputClass} h-auto py-2.5`} value={form.description ?? ''} onChange={(e) => set('description', e.target.value || null)} />

@@ -1,7 +1,7 @@
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from '@tanstack/react-router'
 import { AppShell } from './components/AppShell'
 import { BookDetail } from './pages/BookDetail'
-import { Catalog } from './pages/Catalog'
+import { Catalog, validateCatalogSearch } from './pages/Catalog'
 import { ChangePassword } from './pages/ChangePassword'
 import { Desk } from './pages/Desk'
 import { Members } from './pages/Members'
@@ -10,9 +10,14 @@ import { Setup } from './pages/Setup'
 import { Today } from './pages/Today'
 import { Account } from './pages/Account'
 import { MyLibrary } from './pages/MyLibrary'
+import { ListDetail, Lists } from './pages/Lists'
+import { MyNotes } from './pages/MyNotes'
+import { AuthorPage } from './pages/Author'
 
 // Az kullanılan ve ağır sayfalar ayrı parça olarak, gerektiğinde yüklenir (PDF.js, QR, yazdırma).
 const Reader = lazyRouteComponent(() => import('./pages/Reader'), 'Reader')
+const validateReaderSearch = (s: Record<string, unknown>): { at?: string } =>
+  ({ at: typeof s.at === 'string' && s.at.length < 2000 ? s.at : undefined })
 const Settings = lazyRouteComponent(() => import('./pages/Settings'), 'Settings')
 const Reports = lazyRouteComponent(() => import('./pages/Reports'), 'Reports')
 const Labels = lazyRouteComponent(() => import('./pages/Labels'), 'Labels')
@@ -22,6 +27,8 @@ const EditBook = lazyRouteComponent(() => import('./pages/EditBook'), 'EditBook'
 const AddBook = lazyRouteComponent(() => import('./pages/AddBook'), 'AddBook')
 const Inventory = lazyRouteComponent(() => import('./pages/Inventory'), 'Inventory')
 const BulkAdd = lazyRouteComponent(() => import('./pages/BulkAdd'), 'BulkAdd')
+const Stats = lazyRouteComponent(() => import('./pages/Stats'), 'Stats')
+const LibraryImport = lazyRouteComponent(() => import('./pages/LibraryImport'), 'LibraryImport')
 
 const rootRoute = createRootRoute({ component: Outlet })
 
@@ -30,7 +37,7 @@ const appRoute = createRoute({ getParentRoute: () => rootRoute, id: 'app', compo
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/', component: Today }),
-    createRoute({ getParentRoute: () => appRoute, path: '/katalog', component: Catalog }),
+    createRoute({ getParentRoute: () => appRoute, path: '/katalog', component: Catalog, validateSearch: validateCatalogSearch }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id', component: BookDetail }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap/$id/duzenle', component: EditBook }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitap-ekle', component: AddBook }),
@@ -41,11 +48,17 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/uyeler/ice-aktar', component: MemberImport }),
     createRoute({ getParentRoute: () => appRoute, path: '/hesabim', component: Account }),
     createRoute({ getParentRoute: () => appRoute, path: '/kitapligim', component: MyLibrary }),
+    createRoute({ getParentRoute: () => appRoute, path: '/kitapligim/ice-aktar', component: LibraryImport }),
+    createRoute({ getParentRoute: () => appRoute, path: '/istatistik', component: Stats }),
+    createRoute({ getParentRoute: () => appRoute, path: '/listeler', component: Lists }),
+    createRoute({ getParentRoute: () => appRoute, path: '/liste/$id', component: ListDetail }),
+    createRoute({ getParentRoute: () => appRoute, path: '/notlarim', component: MyNotes }),
+    createRoute({ getParentRoute: () => appRoute, path: '/yazar/$id', component: AuthorPage }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),
     createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: Settings }),
   ]),
-  createRoute({ getParentRoute: () => rootRoute, path: '/oku/$fileId', component: Reader }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/oku/$fileId', component: Reader, validateSearch: validateReaderSearch }),
   createRoute({ getParentRoute: () => rootRoute, path: '/etiket', component: Labels }),
   createRoute({ getParentRoute: () => rootRoute, path: '/kart', component: MemberCards }),
   createRoute({ getParentRoute: () => rootRoute, path: '/giris', component: Login }),

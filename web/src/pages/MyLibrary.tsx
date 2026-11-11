@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Target } from 'lucide-react'
+import { Download, Highlighter, ListChecks, PieChart, Target, Upload } from 'lucide-react'
 import { coverUrl } from '../api/client'
 import { useGoal, useMe, useMyBooks, useOpenLoans, useSetGoal } from '../api/hooks'
 import type { ReadingStatus } from '../api/types'
@@ -24,7 +24,16 @@ export function MyLibrary() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageTitle sub={`${all.length} kitap · ${all.filter((b) => b.status === 'read').length} okundu`}>Kitaplığım</PageTitle>
+      <div className="flex flex-wrap items-end gap-3">
+        <PageTitle sub={`${all.length} kitap · ${all.filter((b) => b.status === 'read').length} okundu`}>Kitaplığım</PageTitle>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <ToolLink to="/istatistik" icon={<PieChart size={16} aria-hidden />}>İstatistik</ToolLink>
+          <ToolLink to="/listeler" icon={<ListChecks size={16} aria-hidden />}>Listelerim</ToolLink>
+          <ToolLink to="/notlarim" icon={<Highlighter size={16} aria-hidden />}>Notlarım</ToolLink>
+          <ToolLink to="/kitapligim/ice-aktar" icon={<Upload size={16} aria-hidden />}>İçe aktar</ToolLink>
+          <a href="/api/v1/me/export.csv" download className={toolClass}><Download size={16} aria-hidden />Dışa aktar</a>
+        </div>
+      </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
         <GoalCard />
@@ -52,6 +61,12 @@ export function MyLibrary() {
               <span className="line-clamp-2 text-sm font-medium leading-snug">{b.title}</span>
               <span className="-mt-1 text-xs text-muted">{b.authors[0]}</span>
               {b.rating && <Stars value={b.rating} size={13} />}
+              {b.status === 'reading' && b.currentPage && b.pageCount && (
+                <span className="flex items-center gap-1.5 text-xs text-muted">
+                  <span className="h-1 flex-1 overflow-hidden rounded-full bg-subtle"><span className="block h-full bg-accent" style={{ width: `${Math.min(100, (b.currentPage / b.pageCount) * 100)}%` }} /></span>
+                  %{Math.min(100, Math.round((b.currentPage / b.pageCount) * 100))}
+                </span>
+              )}
               {b.status === 'read' && b.finishedAt && <span className="text-xs text-muted">{dateFmt.format(new Date(b.finishedAt))}</span>}
             </Link>
           ))}
@@ -59,6 +74,12 @@ export function MyLibrary() {
       )}
     </div>
   )
+}
+
+const toolClass = 'inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink no-underline hover:bg-subtle'
+
+function ToolLink({ to, icon, children }: { to: '/istatistik' | '/listeler' | '/notlarim' | '/kitapligim/ice-aktar'; icon: React.ReactNode; children: React.ReactNode }) {
+  return <Link to={to} className={toolClass}>{icon}{children}</Link>
 }
 
 function GoalCard() {

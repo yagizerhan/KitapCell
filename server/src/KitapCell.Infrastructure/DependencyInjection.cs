@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<MemberService>();
         services.AddScoped<KitapCell.Application.Reading.ShelfService>();
+        services.AddScoped<KitapCell.Application.Reading.LibraryImportService>();
         services.AddSingleton<FileStore>();
         services.AddSingleton<BackupService>();
         services.AddHostedService<AutoBackupService>();

@@ -26,6 +26,14 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<UserBook> UserBooks => Set<UserBook>();
     public DbSet<ReadingGoal> ReadingGoals => Set<ReadingGoal>();
+    public DbSet<ReadThrough> ReadThroughs => Set<ReadThrough>();
+    public DbSet<Annotation> Annotations => Set<Annotation>();
+    public DbSet<BookList> BookLists => Set<BookList>();
+    public DbSet<BookListItem> BookListItems => Set<BookListItem>();
+    public DbSet<Series> Series => Set<Series>();
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<WorkTag> WorkTags => Set<WorkTag>();
+    public DbSet<ReadingDay> ReadingDays => Set<ReadingDay>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -43,6 +51,71 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             e.Property(x => x.Title).HasMaxLength(500);
             e.HasIndex(x => x.Title);
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Series).WithMany().HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.SeriesId, x.SeriesIndex });
+        });
+
+        b.Entity<Series>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(300);
+            e.Property(x => x.NameKey).HasMaxLength(300);
+            e.HasIndex(x => x.NameKey).IsUnique();
+        });
+
+        b.Entity<Tag>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(60);
+            e.Property(x => x.NameKey).HasMaxLength(60);
+            e.HasIndex(x => x.NameKey).IsUnique();
+        });
+
+        b.Entity<WorkTag>(e =>
+        {
+            e.HasKey(x => new { x.WorkId, x.TagId });
+            e.HasIndex(x => x.TagId);
+            e.HasOne(x => x.Work).WithMany(w => w.Tags).HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Tag).WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ReadThrough>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.WorkId });
+            e.HasIndex(x => new { x.UserId, x.FinishedAt });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Work).WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.IsOpen);
+        });
+
+        b.Entity<Annotation>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.DigitalFileId });
+            e.Property(x => x.Locator).HasMaxLength(2000);
+            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.Note).HasMaxLength(4000);
+            e.Property(x => x.Color).HasMaxLength(20);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.DigitalFile).WithMany().HasForeignKey(x => x.DigitalFileId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ReadingDay>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.Day });
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<BookList>(e =>
+        {
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<BookListItem>(e =>
+        {
+            e.HasKey(x => new { x.BookListId, x.WorkId });
+            e.HasOne(x => x.BookList).WithMany(l => l.Items).HasForeignKey(x => x.BookListId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Work).WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Author>(e =>

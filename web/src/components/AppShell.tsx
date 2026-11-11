@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Home, Library, LogOut, Menu, Moon, Repeat, Settings, Sun, User, Users, X } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Highlighter, Home, Library, ListChecks, LogOut, Menu, Moon, PieChart, Repeat, Settings, Sun, User, Users, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
@@ -11,6 +11,9 @@ const nav = [
   { to: '/', label: 'Ana sayfa', icon: Home, perm: 'reports.read' },
   { to: '/katalog', label: 'Katalog', icon: BookOpen, perm: 'catalog.read' },
   { to: '/kitapligim', label: 'Kitaplığım', icon: BookMarked, perm: null },
+  { to: '/listeler', label: 'Listeler', icon: ListChecks, perm: null },
+  { to: '/istatistik', label: 'İstatistiklerim', icon: PieChart, perm: null },
+  { to: '/notlarim', label: 'Notlarım', icon: Highlighter, perm: null },
   { to: '/odunc', label: 'Ödünç masası', icon: Repeat, perm: 'circulation.desk' },
   { to: '/uyeler', label: 'Üyeler', icon: Users, perm: 'members.read' },
   { to: '/sayim', label: 'Raf sayımı', icon: ClipboardCheck, perm: 'catalog.write' },

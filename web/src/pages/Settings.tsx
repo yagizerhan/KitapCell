@@ -89,13 +89,37 @@ function GeneralForm({ initial }: { initial: LibrarySettings }) {
           {num('maxActiveLoans', 'Kişi başı en fazla kitap', 'Üyeye özel sınır üye sayfasından verilir.')}
           {num('maxRenewals', 'En fazla yenileme')}
           {num('holdDays', 'Ayırtılan kitabın bekleme süresi (gün)')}
+          {isInstitution && num('maxActiveHolds', 'Kişi başı en fazla ayırtma')}
           {isInstitution && num('finePerDay', 'Günlük gecikme cezası (₺)', '0 = ceza yok', 0.5)}
           {isInstitution && num('graceDays', 'Tolerans (gün)', 'Bu kadar gün gecikmeye ceza yazılmaz.')}
+          {isInstitution && num('fineBlockThreshold', 'Ödünç engelleyen borç (₺)', 'Ödenmemiş ceza bunu aşarsa kitap verilmez. 0 = kapalı', 0.5)}
+          {isInstitution && num('lostFee', 'Kayıp kitap ücreti (₺)', '0 = ücret yok', 0.5)}
         </div>
         <label className="flex items-center gap-2.5 text-sm">
           <input type="checkbox" checked={form.loanPolicy.blockWhenOverdue} onChange={(e) => setPolicy('blockWhenOverdue', e.target.checked)} />
           Gecikmiş kitabı olan kişiye yeni kitap verilmesin
         </label>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Kapalı günler</span>
+          <span className="text-xs text-muted">Son tarih kapalı güne ya da tatile denk gelirse ilk açık güne kayar. İade günü, o günün sonuna kadar sürer.</span>
+          <div className="flex flex-wrap gap-2">
+            {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((d, i) => {
+              const day = (i + 1) % 7
+              const on = (form.loanPolicy.closedWeekdays ?? []).includes(day)
+              return (
+                <button key={d} type="button" aria-pressed={on}
+                  onClick={() => setPolicy('closedWeekdays', on ? form.loanPolicy.closedWeekdays.filter((x) => x !== day) : [...(form.loanPolicy.closedWeekdays ?? []), day])}
+                  className={`h-8 rounded-lg border px-3 text-xs font-medium ${on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line-strong text-ink hover:bg-subtle'}`}>{d}</button>
+              )
+            })}
+          </div>
+          <Field label="Tatil günleri">
+            <textarea rows={2} className={inputClass} placeholder="2026-12-31, 2027-01-01"
+              value={(form.loanPolicy.holidays ?? []).join(', ')}
+              onChange={(e) => setPolicy('holidays', e.target.value.split(/[\s,;]+/).filter(Boolean))} />
+            <span className="text-xs font-normal text-muted">YYYY-AA-GG biçiminde, virgülle ayırın.</span>
+          </Field>
+        </div>
       </Card>
 
       {isInstitution && (
@@ -106,6 +130,7 @@ function GeneralForm({ initial }: { initial: LibrarySettings }) {
             {num('baseReputation', 'Taban puan')}
             {num('onTimeReputation', 'Zamanında iade')}
             {num('lateReputation', 'Geç iade')}
+            {num('minHoursForReputation', 'Puan için en kısa ödünç (saat)')}
             {num('minReputation', 'En düşük')}
             {num('maxReputation', 'En yüksek')}
           </div>

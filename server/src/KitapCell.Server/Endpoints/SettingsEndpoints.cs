@@ -28,6 +28,18 @@ public static class SettingsEndpoints
             if (p.GraceDays is < 0 or > 60) errors["graceDays"] = ["Tolerans 0–60 gün olmalı."];
             if (p.MaxRenewals is < 0 or > 10) errors["maxRenewals"] = ["Yenileme sayısı 0–10 olmalı."];
             if (p.HoldDays is < 1 or > 30) errors["holdDays"] = ["Ayırtma bekleme süresi 1–30 gün olmalı."];
+            if (p.MaxActiveHolds is < 0 or > 100) errors["maxActiveHolds"] = ["Ayırtma sınırı 0–100 olmalı."];
+            if (p.FineBlockThreshold is < 0 or > 100000) errors["fineBlockThreshold"] = ["Ceza eşiği 0–100000 olmalı."];
+            if (p.LostFee is < 0 or > 100000) errors["lostFee"] = ["Kayıp ücreti 0–100000 olmalı."];
+            if (p.MinHoursForReputation is < 0 or > 720) errors["minHoursForReputation"] = ["Süre 0–720 saat olmalı."];
+            p = p with
+            {
+                TimeZone = string.IsNullOrWhiteSpace(p.TimeZone) ? "Europe/Istanbul" : p.TimeZone.Trim(),
+                ClosedWeekdays = (p.ClosedWeekdays ?? []).Where(d => d is >= 0 and <= 6).Distinct().Order().ToArray(),
+                Holidays = (p.Holidays ?? []).Select(h => h.Trim())
+                    .Where(h => DateOnly.TryParseExact(h, "yyyy-MM-dd", out _)).Distinct().Order().ToArray()
+            };
+            if ((p.ClosedWeekdays?.Length ?? 0) == 7) errors["closedWeekdays"] = ["Bütün günler kapalı olamaz."];
             if (p.MinReputation >= p.MaxReputation || p.BaseReputation < p.MinReputation || p.BaseReputation > p.MaxReputation)
                 errors["baseReputation"] = ["İtibar sınırları tutarsız."];
             if (errors.Count > 0) return Results.ValidationProblem(errors, title: "Ayarları kontrol edin.");

@@ -5,6 +5,8 @@ import type {
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
   FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation, MyBook, Goal, Review, BorrowerRow, OpenLoan, ReadingStatus,
+  TagDto, SeriesDto, RelatedWorks, AuthorDetail, BookListSummary, BookListDetail, ListMembership, Annotation, AnnotationGroup,
+  AnnotationKind, HighlightColor, ReadingStats, ImportRow, ImportResult, ReadThroughInput,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -37,17 +39,19 @@ export function useSetup() {
   })
 }
 
-export type WorkSort = 'new' | 'title' | 'author' | 'year' | 'rating'
+export type WorkSort = 'new' | 'title' | 'author' | 'year' | 'rating' | 'series'
+
+export interface WorkFilters { tagId?: number; seriesId?: number; authorId?: number }
 
 const WORKS_PAGE = 48
 
 /** Katalog: sayfa sayfa yüklenir ("daha fazla" / kaydırınca). */
-export const useWorks = (q: string | undefined, availability: Availability, categoryId: number | undefined, sort: WorkSort) =>
+export const useWorks = (q: string | undefined, availability: Availability, categoryId: number | undefined, sort: WorkSort, filters: WorkFilters = {}) =>
   useInfiniteQuery({
-    queryKey: ['works', q, availability, categoryId, sort],
+    queryKey: ['works', q, availability, categoryId, sort, filters.tagId, filters.seriesId, filters.authorId],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
-      api.get<Paged<WorkListItem>>(`/works${qs({ q, availability, categoryId, sort, page: pageParam, pageSize: WORKS_PAGE })}`),
+      api.get<Paged<WorkListItem>>(`/works${qs({ q, availability, categoryId, sort, ...filters, page: pageParam, pageSize: WORKS_PAGE })}`),
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
     placeholderData: (prev) => prev,
   })
@@ -275,6 +279,7 @@ export const useCancelMyHold = () => useCirculationMutation<number>((id) => api.
 export const useHolds = () => useQuery({ queryKey: ['holds'], queryFn: () => api.get<HoldDto[]>('/holds'), refetchInterval: 60_000 })
 export const useCancelHold = () => useCirculationMutation<number>((id) => api.del(`/holds/${id}`))
 export const useDeskRenew = () => useCirculationMutation<number>((id) => api.post(`/loans/${id}/renew`))
+export const useMarkLost = () => useCirculationMutation<number>((id) => api.post(`/loans/${id}/lost`))
 
 // ── Kitaplığım ──────────────────────────────────────────────────────────────
 
@@ -293,9 +298,121 @@ function useShelfMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
 
 export const useMyBooks = () => useQuery({ queryKey: ['me', 'books'], queryFn: () => api.get<MyBook[]>('/me/books') })
 
+export interface ShelfBody { workId: number; status: ReadingStatus; rating: number | null; review: string | null; isPrivate: boolean; hasSpoilers: boolean }
+
 export const useSetShelf = () =>
-  useShelfMutation<{ workId: number; status: ReadingStatus; rating: number | null; review: string | null }>(
-    ({ workId, ...body }) => api.put(`/me/books/${workId}`, body))
+  useShelfMutation<ShelfBody>(({ workId, ...body }) => api.put(`/me/books/${workId}`, body))
+
+export const useReread = () => useShelfMutation<number>((workId) => api.post(`/me/books/${workId}/reread`))
+
+export const useAddRead = () =>
+  useShelfMutation<{ workId: number; body: ReadThroughInput }>(({ workId, body }) => api.post(`/me/books/${workId}/reads`, body))
+
+export const useUpdateRead = () =>
+  useShelfMutation<{ id: number; body: ReadThroughInput }>(({ id, body }) => api.put(`/me/reads/${id}`, body))
+
+export const useDeleteRead = () => useShelfMutation<number>((id) => api.del(`/me/reads/${id}`))
+
+export const useRemoveReview = (workId: number) => useShelfMutation<number>((userId) => api.del(`/works/${workId}/reviews/${userId}`))
+
+// ── Seri, etiket, yazar, öneriler ───────────────────────────────────────────
+
+export const useTags = () => useQuery({ queryKey: ['tags'], queryFn: () => api.get<TagDto[]>('/tags'), staleTime: 60_000 })
+
+export const useSeries = () => useQuery({ queryKey: ['series'], queryFn: () => api.get<SeriesDto[]>('/series'), staleTime: 60_000 })
+
+export const useRelated = (workId: number) =>
+  useQuery({ queryKey: ['work', workId, 'related'], queryFn: () => api.get<RelatedWorks>(`/works/${workId}/related`) })
+
+export const useAuthor = (id: number) => useQuery({ queryKey: ['author', id], queryFn: () => api.get<AuthorDetail>(`/authors/${id}`) })
+
+export function useBulkUpdate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { workIds: number[]; categoryId?: number | null; addTags?: string[]; removeTags?: string[]; series?: string | null; language?: string | null }) =>
+      api.post<{ updated: number }>('/works/bulk', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['works'] })
+      qc.invalidateQueries({ queryKey: ['work'] })
+      qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['series'] })
+    },
+  })
+}
+
+// ── Listeler ────────────────────────────────────────────────────────────────
+
+function useListMutation<TVars, TResult = unknown>(fn: (v: TVars) => Promise<TResult>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['lists'] })
+      qc.invalidateQueries({ queryKey: ['me', 'lists'] })
+    },
+  })
+}
+
+export const useMyLists = () => useQuery({ queryKey: ['me', 'lists'], queryFn: () => api.get<BookListSummary[]>('/me/lists') })
+
+export const useListsContaining = (workId: number, enabled: boolean) =>
+  useQuery({ queryKey: ['me', 'lists', 'containing', workId], queryFn: () => api.get<ListMembership[]>(`/me/lists${qs({ containing: workId })}`), enabled })
+
+export const usePublicLists = () => useQuery({ queryKey: ['lists'], queryFn: () => api.get<BookListSummary[]>('/lists') })
+
+export const useList = (id: number) => useQuery({ queryKey: ['lists', id], queryFn: () => api.get<BookListDetail>(`/lists/${id}`) })
+
+export interface ListBody { name: string; description: string | null; isPublic: boolean }
+
+export const useCreateList = () => useListMutation<ListBody, { id: number }>((body) => api.post<{ id: number }>('/me/lists', body))
+
+export const useUpdateList = () => useListMutation<{ id: number; body: ListBody }>(({ id, body }) => api.put(`/me/lists/${id}`, body))
+
+export const useDeleteList = () => useListMutation<number>((id) => api.del(`/me/lists/${id}`))
+
+export const useAddToList = () => useListMutation<{ listId: number; workId: number }>(({ listId, workId }) => api.post(`/me/lists/${listId}/items`, { workId }))
+
+export const useRemoveFromList = () =>
+  useListMutation<{ listId: number; workId: number }>(({ listId, workId }) => api.del(`/me/lists/${listId}/items/${workId}`))
+
+export const useReorderList = () =>
+  useListMutation<{ listId: number; workIds: number[] }>(({ listId, workIds }) => api.put(`/me/lists/${listId}/order`, { workIds }))
+
+// ── İstatistik, içe/dışa aktarma ────────────────────────────────────────────
+
+export const useStats = (year: number | null) =>
+  useQuery({ queryKey: ['me', 'stats', year], queryFn: () => api.get<ReadingStats>(`/me/stats${qs({ year: year ?? undefined })}`) })
+
+export function useImportLibrary() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { rows: ImportRow[]; createMissing: boolean }) => api.post<ImportResult>('/me/import', body),
+    onSuccess: () => qc.invalidateQueries(),
+  })
+}
+
+// ── Okuyucu notları ─────────────────────────────────────────────────────────
+
+export const useAnnotations = (fileId: number) =>
+  useQuery({ queryKey: ['annotations', fileId], queryFn: () => api.get<Annotation[]>(`/files/${fileId}/annotations`) })
+
+export const useMyAnnotations = (workId?: number) =>
+  useQuery({ queryKey: ['annotations', 'mine', workId], queryFn: () => api.get<AnnotationGroup[]>(`/me/annotations${qs({ workId })}`) })
+
+function useAnnotationMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['annotations'] }) })
+}
+
+export interface AnnotationBody { kind: AnnotationKind; locator: string; text: string | null; note: string | null; color: HighlightColor | null; percent: number }
+
+export const useAddAnnotation = (fileId: number) =>
+  useAnnotationMutation<AnnotationBody>((body) => api.post<Annotation>(`/files/${fileId}/annotations`, body))
+
+export const useUpdateAnnotation = () =>
+  useAnnotationMutation<{ id: number; note: string | null; color: HighlightColor | null }>(({ id, ...body }) => api.patch(`/annotations/${id}`, body))
+
+export const useDeleteAnnotation = () => useAnnotationMutation<number>((id) => api.del(`/annotations/${id}`))
 
 export const useRemoveShelf = () => useShelfMutation<number>((workId) => api.del(`/me/books/${workId}`))
 

@@ -10,6 +10,7 @@ public class Work
     public int CategoryId { get; set; }
     public Category? Category { get; set; }
     public int? SeriesId { get; set; }
+    public Series? Series { get; set; }
     public decimal? SeriesIndex { get; set; }
     public string? Description { get; set; }
     public string Language { get; set; } = "tr";
@@ -23,12 +24,14 @@ public class Work
 
     public List<WorkAuthor> Authors { get; set; } = [];
     public List<Edition> Editions { get; set; } = [];
+    public List<WorkTag> Tags { get; set; } = [];
 
     /// <summary>Yazarlar yüklüyken çağrılır; arama metnini yeniler.</summary>
     public void RefreshSearchText() =>
         SearchText = TextFold.Fold(string.Join(' ',
-            new[] { Title, Subtitle, OriginalTitle }
+            new[] { Title, Subtitle, OriginalTitle, Series?.Name }
                 .Concat(Authors.Select(a => a.Author?.Name))
+                .Concat(Tags.Select(t => t.Tag?.Name))
                 .Where(s => !string.IsNullOrWhiteSpace(s))));
 }
 
@@ -50,6 +53,31 @@ public class WorkAuthor
     public Author? Author { get; set; }
     public AuthorRole Role { get; set; }
     public int Position { get; set; }
+}
+
+public class Series
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    /// <summary><see cref="TextFold"/> ile sadeleştirilmiş ad; aynı seri iki kez açılmasın.</summary>
+    public required string NameKey { get; set; }
+    public string? Description { get; set; }
+}
+
+/// <summary>Serbest etiket: "polisiye", "ödev", "imzalı". Bir esere birden çok etiket verilebilir.</summary>
+public class Tag
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    public required string NameKey { get; set; }
+}
+
+public class WorkTag
+{
+    public int WorkId { get; set; }
+    public Work? Work { get; set; }
+    public int TagId { get; set; }
+    public Tag? Tag { get; set; }
 }
 
 public class Category

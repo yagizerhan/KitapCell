@@ -12,9 +12,14 @@ e-kitaplar (PDF/EPUB okuma, kaldığın yerden devam, OPDS) ve aynı ağdaki her
 |---|---|---|
 | Katalog, ISBN ile ekleme (Open Library → Google Books), kapak, Türkçe arama | ✓ | ✓ |
 | Kopya yönetimi, barkod etiketi yazdırma (Code 128) | ✓ | ✓ |
+| Seri, etiket, yazar sayfası, toplu düzenleme, "bunu okuyanlar şunları da okudu" | ✓ | ✓ |
 | E-kitap okuyucu (PDF.js, foliate-js), cihazlar arası "kaldığın yer", OPDS | ✓ | ✓ |
-| Okuma durumu (okuyacağım / okuyorum / okudum / bıraktım), puan, yorum, yıllık hedef | ✓ | ✓ |
-| Ödünç masası (barkod okuyucu), iade, gecikme cezası, itibar puanı | ✓ | — |
+| Okuyucuda içindekiler, yer imi, renkli vurgu ve not, kitap içinde arama, yazı tipi/satır aralığı/kenar/kaydırma | ✓ | ✓ |
+| Okuma durumu, yarım yıldızlı puan, yorum (gizli / sürpriz bozan), yeniden okuma, elle tarih, sayfa ilerlemesi | ✓ | ✓ |
+| Listeler (herkese açık okuma listeleri), yıllık hedef, okuma istatistikleri ve okuma serisi | ✓ | ✓ |
+| Goodreads / StoryGraph içe aktarma, Goodreads biçiminde dışa aktarma, notları Markdown indirme | ✓ | ✓ |
+| Ödünç masası (barkod okuyucu), iade, gecikme cezası, kayıp kitap, itibar puanı | ✓ | — |
+| Gün sonunda biten iade tarihi, kapalı günler ve tatiller, borç eşiği, ayrı ayırtma sınırı | ✓ | — |
 | Ayırtma sırası, yenileme, üyenin kendi sayfası | ✓ | — |
 | Üyeler, roller, CSV ile toplu ekleme, üye kartı yazdırma | ✓ | aile hesapları |
 | "Kime verdim" (hesabı olmayan birine ödünç) | — | ✓ |

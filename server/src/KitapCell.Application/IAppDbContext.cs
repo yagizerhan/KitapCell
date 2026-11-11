@@ -24,6 +24,14 @@ public interface IAppDbContext
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<UserBook> UserBooks { get; }
     DbSet<ReadingGoal> ReadingGoals { get; }
+    DbSet<ReadThrough> ReadThroughs { get; }
+    DbSet<Annotation> Annotations { get; }
+    DbSet<BookList> BookLists { get; }
+    DbSet<BookListItem> BookListItems { get; }
+    DbSet<Series> Series { get; }
+    DbSet<Tag> Tags { get; }
+    DbSet<WorkTag> WorkTags { get; }
+    DbSet<ReadingDay> ReadingDays { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

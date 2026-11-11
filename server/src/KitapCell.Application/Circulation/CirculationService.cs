@@ -21,7 +21,9 @@ public enum CirculationProblem
     LoanNotFound,
     RenewLimitReached,
     OverdueCannotRenew,
-    HasWaitingHolds
+    HasWaitingHolds,
+    BorrowerInactive,
+    BorrowerHasFines
 }
 
 /// <summary>Tek kayıtlı işlemlerde (ayırtma, yenileme) iş kuralı hatası.</summary>
@@ -58,9 +60,21 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         var errors = new List<CirculationError>();
         var now = clock.GetUtcNow();
 
-        var borrower = await db.Borrowers.FirstOrDefaultAsync(b => b.Id == borrowerId, ct);
+        barcodes = barcodes.Select(b => b.Trim()).Where(b => b.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var borrower = await db.Borrowers.Include(b => b.User).FirstOrDefaultAsync(b => b.Id == borrowerId, ct);
         if (borrower is null)
             return new LendResult([], [new(CirculationProblem.BorrowerNotFound, "Üye bulunamadı.")]);
+        if (borrower.User is { Status: not UserStatus.Active })
+            return new LendResult([], [new(CirculationProblem.BorrowerInactive,
+                borrower.User.Status == UserStatus.Disabled ? "Bu üyenin hesabı kapalı." : "Bu üyenin hesabı henüz onaylanmadı.")]);
+
+        if (policy.FineBlockThreshold > 0)
+        {
+            var owed = await OutstandingFinesAsync(borrowerId, ct);
+            if (owed > policy.FineBlockThreshold)
+                errors.Add(new(CirculationProblem.BorrowerHasFines,
+                    $"Ödenmemiş ceza sınırı aşıldı ({owed:0.##} > {policy.FineBlockThreshold:0.##})."));
+        }
 
         var openLoans = await db.Loans
             .Where(l => l.BorrowerId == borrowerId && l.ReturnedAt == null)
@@ -105,7 +119,7 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
                 CopyId = copy.Id,
                 BorrowerId = borrowerId,
                 LoanedAt = now,
-                DueAt = now.AddDays(policy.LoanDays),
+                DueAt = LoanCalendar.DueAt(now, policy.LoanDays, policy),
                 LoanedByUserId = actingUserId
             };
             db.Loans.Add(loan);
@@ -180,15 +194,18 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
                 });
             }
 
-            var delta = daysLate > 0 ? policy.LateReputation : policy.OnTimeReputation;
-            db.ReputationEvents.Add(new ReputationEvent
-            {
-                BorrowerId = loan.BorrowerId,
-                Delta = delta,
-                Reason = daysLate > 0 ? ReputationReason.LateReturn : ReputationReason.OnTimeReturn,
-                LoanId = loan.Id,
-                CreatedAt = now
-            });
+            // Hemen iade edilen ödünç puan kazandırmaz (al-ver ile puan şişirilmesin); gecikme her zaman düşürür.
+            var delta = daysLate > 0 ? policy.LateReputation
+                : (now - loan.LoanedAt).TotalHours >= policy.MinHoursForReputation ? policy.OnTimeReputation : 0;
+            if (delta != 0)
+                db.ReputationEvents.Add(new ReputationEvent
+                {
+                    BorrowerId = loan.BorrowerId,
+                    Delta = delta,
+                    Reason = daysLate > 0 ? ReputationReason.LateReturn : ReputationReason.OnTimeReturn,
+                    LoanId = loan.Id,
+                    CreatedAt = now
+                });
 
             items.Add(new ReturnedItem(loan, daysLate, fine, delta));
         }
@@ -218,8 +235,10 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
     public async Task<Hold> PlaceHoldAsync(int borrowerId, int workId, LoanPolicy policy, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        if (!await db.Borrowers.AnyAsync(b => b.Id == borrowerId, ct))
-            throw Fail(CirculationProblem.BorrowerNotFound, "Üye bulunamadı.");
+        var borrower = await db.Borrowers.Include(b => b.User).FirstOrDefaultAsync(b => b.Id == borrowerId, ct)
+            ?? throw Fail(CirculationProblem.BorrowerNotFound, "Üye bulunamadı.");
+        if (borrower.User is { Status: not UserStatus.Active })
+            throw Fail(CirculationProblem.BorrowerInactive, "Hesabı etkin olmayan üye ayırtma yapamaz.");
         if (!await db.Works.AnyAsync(w => w.Id == workId, ct))
             throw Fail(CirculationProblem.WorkNotFound, "Kitap bulunamadı.");
         var usable = new[] { CopyStatus.Available, CopyStatus.OnLoan, CopyStatus.OnHold };
@@ -230,8 +249,8 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         if (await db.Loans.AnyAsync(l => l.BorrowerId == borrowerId && l.ReturnedAt == null && l.Copy!.Edition!.WorkId == workId, ct))
             throw Fail(CirculationProblem.AlreadyBorrowed, "Bu kitap zaten sizde.");
         var active = await db.Holds.CountAsync(h => h.BorrowerId == borrowerId && h.FulfilledLoanId == null && h.CancelledAt == null, ct);
-        if (active >= policy.MaxActiveLoans)
-            throw Fail(CirculationProblem.HoldLimitReached, $"En fazla {policy.MaxActiveLoans} ayırtma yapılabilir.");
+        if (active >= policy.MaxActiveHolds)
+            throw Fail(CirculationProblem.HoldLimitReached, $"En fazla {policy.MaxActiveHolds} ayırtma yapılabilir.");
 
         var hold = new Hold { WorkId = workId, BorrowerId = borrowerId, CreatedAt = now };
         db.Holds.Add(hold);
@@ -325,10 +344,69 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         if (await db.Holds.AnyAsync(h => h.WorkId == workId && h.CopyId == null && h.FulfilledLoanId == null && h.CancelledAt == null, ct))
             throw Fail(CirculationProblem.HasWaitingHolds, "Bu kitabı bekleyen başka biri var; yenilenemez.");
 
-        loan.DueAt = loan.DueAt.AddDays(policy.LoanDays);
+        loan.DueAt = LoanCalendar.DueAt(loan.DueAt, policy.LoanDays, policy);
         loan.RenewCount++;
         await db.SaveChangesAsync(ct);
         return loan;
+    }
+
+    // ── Kopya durumu ve kayıp ────────────────────────────────────────────────
+
+    /// <summary>
+    /// Kopyanın durumu elle değişince çağrılır. Rafa dönen kopya sıradakine ayrılır; ayırtma rafındayken
+    /// kayıp/hasarlı yapılan kopyanın ayırtması sıraya geri döner ve varsa başka bir kopya aranır.
+    /// </summary>
+    public async Task SyncCopyAsync(int copyId, LoanPolicy policy, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        var copy = await db.Copies.Include(c => c.Edition).FirstOrDefaultAsync(c => c.Id == copyId, ct);
+        if (copy is null) return;
+        var hold = await db.Holds.FirstOrDefaultAsync(h => h.CopyId == copyId && h.FulfilledLoanId == null && h.CancelledAt == null, ct);
+        if (hold is not null && copy.Status != CopyStatus.OnHold)
+        {
+            hold.CopyId = null;
+            hold.ReadyAt = null;
+            hold.ExpiresAt = null;
+            await db.SaveChangesAsync(ct);
+        }
+        await AssignWaitingHoldsAsync(copy.Edition!.WorkId, policy, now, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Kopyaları eklenen ya da rafa dönen eserin bekleyen ayırtmalarını dağıtır.</summary>
+    public async Task SyncWorkAsync(int workId, LoanPolicy policy, CancellationToken ct = default)
+    {
+        await AssignWaitingHoldsAsync(workId, policy, clock.GetUtcNow(), ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Ödünçteki kitap kayboldu: ödünç kapanır (gecikme ve itibar hesaplanmaz), kopya "kayıp" olur,
+    /// ayarlıysa kayıp ücreti yazılır. Kitap sonradan bulunursa kopya düzenlemeden "rafta" yapılır.
+    /// </summary>
+    public async Task<Loan> MarkLostAsync(int loanId, LoanPolicy policy, int? actingUserId = null, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        var loan = await db.Loans.Include(l => l.Copy)
+            .FirstOrDefaultAsync(l => l.Id == loanId && l.ReturnedAt == null, ct)
+            ?? throw Fail(CirculationProblem.LoanNotFound, "Ödünç bulunamadı.");
+        loan.ReturnedAt = now;
+        loan.ReturnedByUserId = actingUserId;
+        loan.Note = string.IsNullOrWhiteSpace(loan.Note) ? "Kayıp" : $"{loan.Note} · Kayıp";
+        loan.Copy!.Status = CopyStatus.Lost;
+        if (policy.LostFee > 0)
+            db.Fines.Add(new Fine { LoanId = loan.Id, Amount = policy.LostFee, Reason = "Kayıp kitap", CreatedAt = now });
+        await db.SaveChangesAsync(ct);
+        return loan;
+    }
+
+    public async Task<decimal> OutstandingFinesAsync(int borrowerId, CancellationToken ct = default)
+    {
+        // SQLite decimal toplamayı sunucuda yapamıyor; tutarlar az, bellekte toplanır.
+        var amounts = await db.Fines
+            .Where(f => f.Loan!.BorrowerId == borrowerId && f.PaidAt == null && f.WaivedAt == null)
+            .Select(f => f.Amount).ToListAsync(ct);
+        return amounts.Sum();
     }
 
     private static CirculationException Fail(CirculationProblem problem, string message) => new(new(problem, message));

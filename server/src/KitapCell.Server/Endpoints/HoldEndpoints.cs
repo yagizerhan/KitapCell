@@ -135,6 +135,14 @@ public static class HoldEndpoints
                 var loan = await circulation.RenewAsync(id, await settings.GetLoanPolicyAsync());
                 return Results.Ok(new { loan.Id, loan.DueAt, loan.RenewCount });
             }));
+
+        desk.MapPost("/loans/{id:int}/lost", async (int id, ClaimsPrincipal user, CirculationService circulation, SettingsStore settings) =>
+            await Run(async () =>
+            {
+                var loan = await circulation.MarkLostAsync(id, await settings.GetLoanPolicyAsync(), user.UserId());
+                return Results.Ok(new { loan.Id });
+            }))
+            .Audited("loan.lost");
     }
 
     /// <summary>Etkin ayırtmalar; sıra numarası eser bazında, bekleyenler arasında hesaplanır (hazırlar 0).</summary>

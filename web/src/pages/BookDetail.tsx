@@ -6,6 +6,7 @@ import { useAddCopies, useCancelMyHold, usePlaceMyHold, useDeleteCopy, useDelete
 import type { CopyDto, CopyStatus, WorkDetail } from '../api/types'
 import { BookCover, Button, Card, Pill, inputClass } from '../components/ui'
 import { QuickLend, Reviews, ShelfBox, Stars } from '../components/BookSocial'
+import { RelatedStrips } from '../components/WorkStrip'
 import { copyStatusLabels } from '../components/labels'
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' })
@@ -69,8 +70,29 @@ export function BookDetail() {
             <Pill tone="neutral" dot={false}>{w.category}</Pill>
             <h1 className="m-0 font-serif text-[42px] font-semibold leading-tight tracking-[-0.01em]">{w.title}</h1>
             {w.subtitle && <p className="m-0 -mt-1 text-lg text-ink-2">{w.subtitle}</p>}
-            <p className="m-0 text-[15px] text-accent-ink">{w.authors.join(', ')}</p>
-            {w.ratingCount > 0 && <span className="flex items-center gap-2 text-sm text-muted"><Stars value={Math.round(w.ratingAvg)} size={15} />{w.ratingAvg.toFixed(1)} · {w.ratingCount} puan</span>}
+            <p className="m-0 flex flex-wrap gap-x-1 text-[15px] text-accent-ink">
+              {w.authorRefs.map((a, i) => (
+                <span key={`${a.id}-${a.role}`}>
+                  <Link to="/yazar/$id" params={{ id: String(a.id) }} className="no-underline hover:underline">{a.name}</Link>
+                  {a.role !== 'author' && <span className="text-muted"> ({roleNames[a.role]})</span>}
+                  {i < w.authorRefs.length - 1 && ','}
+                </span>
+              ))}
+            </p>
+            {w.series && (
+              <p className="m-0 text-sm text-ink-2">
+                <Link to="/katalog" search={{ seriesId: w.series.id, sort: 'series' }} className="no-underline hover:underline">{w.series.name}</Link>
+                {w.series.index !== null && <span className="text-muted"> · {w.series.index.toLocaleString('tr-TR')}. kitap</span>}
+              </p>
+            )}
+            {w.ratingCount > 0 && <span className="flex items-center gap-2 text-sm text-muted"><Stars value={Math.round(w.ratingAvg * 2) / 2} size={15} />{w.ratingAvg.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} · {w.ratingCount} puan</span>}
+            {w.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {w.tags.map((t) => (
+                  <Link key={t.id} to="/katalog" search={{ tagId: t.id }} className="rounded-full bg-subtle px-2.5 py-0.5 text-xs font-medium text-ink-2 no-underline hover:bg-accent-soft hover:text-accent-ink">#{t.name}</Link>
+                ))}
+              </div>
+            )}
           </div>
           {w.description && <p className="m-0 max-w-[680px] text-base leading-relaxed text-ink-2">{w.description}</p>}
 
@@ -88,14 +110,18 @@ export function BookDetail() {
 
           <DigitalFiles work={w} canWrite={!!me.data?.permissions.includes('catalog.write')} canDelete={!!me.data?.permissions.includes('catalog.delete')} />
 
-          <Reviews work={w} />
+          <Reviews work={w} canModerate={!!me.data?.permissions.includes('catalog.write')} />
 
           <Copies work={w} canWrite={!!me.data?.permissions.includes('catalog.write')} canDelete={!!me.data?.permissions.includes('catalog.delete')} />
         </div>
       </div>
+
+      <RelatedStrips workId={w.id} seriesName={w.series?.name ?? null} />
     </div>
   )
 }
+
+const roleNames = { author: 'yazar', translator: 'çeviri', editor: 'editör', illustrator: 'resim' } as const
 
 function Meta({ label, value }: { label: string; value: string | number | null | undefined }) {
   return (

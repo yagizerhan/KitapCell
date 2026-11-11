@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { AlertCircle, ScanBarcode, X } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { getBorrower, scan, useDeskRenew, useLend, useReturn } from '../api/hooks'
+import { getBorrower, scan, useDeskRenew, useLend, useMarkLost, useReturn } from '../api/hooks'
 import { HoldShelf } from '../components/HoldShelf'
 import { FineList } from '../components/FineList'
 import type { BorrowerSummary, CirculationError, ReturnedItem, ScanResult } from '../api/types'
@@ -28,6 +28,7 @@ export function Desk() {
   const lend = useLend()
   const giveBack = useReturn()
   const renew = useDeskRenew()
+  const lost = useMarkLost()
 
   const reset = () => {
     setBorrower(null)
@@ -155,6 +156,16 @@ export function Desk() {
                             }}
                             className="h-8 rounded-lg border border-line-strong px-2.5 text-xs font-medium text-ink hover:bg-subtle">Yenile</button>
                         )}
+                        <button type="button" disabled={lost.isPending}
+                          onClick={async () => {
+                            if (!confirm(`"${l.title}" kayıp olarak işaretlensin mi? Ödünç kapanır; ayarlıysa kayıp ücreti yazılır.`)) return
+                            try {
+                              await lost.mutateAsync(l.id)
+                              setBorrower(await getBorrower(borrower.id))
+                              setMessage(`"${l.title}" kayıp olarak işaretlendi.`)
+                            } catch (err) { setMessage(err instanceof Error ? err.message : 'İşaretlenemedi.') }
+                          }}
+                          className="h-8 rounded-lg border border-line-strong px-2.5 text-xs font-medium text-muted hover:bg-subtle">Kayıp</button>
                       </li>
                     ))}
                   </ul>

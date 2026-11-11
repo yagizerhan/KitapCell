@@ -55,7 +55,8 @@ public sealed class CirculationServiceTests : IDisposable
 
         Assert.True(result.Succeeded);
         var loan = Assert.Single(result.Loans);
-        Assert.Equal(_clock.Now.AddDays(14), loan.DueAt);
+        // 9 Kasım 12:00 (İstanbul) + 14 gün → 23 Kasım 23:59:59 İstanbul = 20:59:59 UTC
+        Assert.Equal(new DateTimeOffset(2026, 11, 23, 20, 59, 59, TimeSpan.Zero), loan.DueAt);
         Assert.Equal(CopyStatus.OnLoan, (await _db.Copies.SingleAsync(c => c.Barcode == "KC-1")).Status);
     }
 

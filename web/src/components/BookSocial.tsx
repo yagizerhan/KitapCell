@@ -1,46 +1,83 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Star } from 'lucide-react'
-import { createBorrower, searchBorrowers, useLend, useReturn, useRemoveShelf, useReviews, useSetShelf } from '../api/hooks'
-import type { BorrowerRow, ReadingStatus, WorkDetail } from '../api/types'
+import { ListPlus, RotateCcw, Star } from 'lucide-react'
+import {
+  createBorrower, searchBorrowers, useAddRead, useAddToList, useCreateList, useDeleteRead, useLend, useListsContaining, useRemoveFromList,
+  useRemoveReview, useRemoveShelf, useReread, useReturn, useReviews, useSetShelf, useUpdateRead, type ShelfBody,
+} from '../api/hooks'
+import type { BorrowerRow, ReadFormat, ReadingStatus, ReadThrough, ReadThroughInput, WorkDetail } from '../api/types'
 import { Button, Card, inputClass } from './ui'
 import { statusLabels } from './labels'
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
 
+/** Yarım yıldızlı puan. Yıldızın sol yarısına tıklamak ½, sağ yarısı tam yıldız verir. */
 export function Stars({ value, onChange, size = 20 }: { value: number | null; onChange?: (v: number | null) => void; size?: number }) {
   const [hover, setHover] = useState<number | null>(null)
   const shown = hover ?? value ?? 0
+  const star = (n: number) => {
+    const fill = shown >= n ? 1 : shown >= n - 0.5 ? 0.5 : 0
+    return (
+      <span className="relative inline-block" style={{ width: size, height: size }}>
+        <Star size={size} aria-hidden className="absolute inset-0 text-line-strong" />
+        {fill > 0 && (
+          <span className="absolute inset-0 overflow-hidden" style={{ width: fill === 1 ? size : size / 2 }}>
+            <Star size={size} aria-hidden className="fill-[#F2B84B] text-[#F2B84B]" />
+          </span>
+        )}
+      </span>
+    )
+  }
   if (!onChange) {
     return (
-      <span className="inline-flex" aria-label={value ? `${value} yıldız` : 'Puan yok'}>
-        {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} aria-hidden className={n <= shown ? 'fill-[#F2B84B] text-[#F2B84B]' : 'text-line-strong'} />)}
+      <span className="inline-flex gap-px" aria-label={value ? `${value.toLocaleString('tr-TR')} yıldız` : 'Puan yok'}>
+        {[1, 2, 3, 4, 5].map((n) => <span key={n}>{star(n)}</span>)}
       </span>
     )
   }
   return (
-    <span role="radiogroup" aria-label="Puan" className="inline-flex" onMouseLeave={() => setHover(null)}>
+    <span role="radiogroup" aria-label="Puan" className="inline-flex gap-px" onMouseLeave={() => setHover(null)}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} yıldız`}
-          onMouseEnter={() => setHover(n)} onClick={() => onChange(value === n ? null : n)} className="p-0.5">
-          <Star size={size} aria-hidden className={n <= shown ? 'fill-[#F2B84B] text-[#F2B84B]' : 'text-line-strong'} />
-        </button>
+        <span key={n} className="relative p-0.5">
+          {star(n)}
+          {[n - 0.5, n].map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={value === v} aria-label={`${v.toLocaleString('tr-TR')} yıldız`}
+              onMouseEnter={() => setHover(v)} onFocus={() => setHover(v)} onBlur={() => setHover(null)}
+              onClick={() => onChange(value === v ? null : v)}
+              className={`absolute top-0 h-full w-1/2 ${v === n ? 'right-0' : 'left-0'}`} />
+          ))}
+        </span>
       ))}
     </span>
   )
 }
 
-/** Kişinin bu kitapla ilişkisi: okuma durumu, puan, yorum. */
+const formatLabels: Record<ReadFormat, string> = { paper: 'Basılı', ebook: 'E-kitap', audio: 'Sesli' }
+
+const toInputDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('sv-SE') : '')
+/** Seçilen gün yerel saatle öğlen kaydedilir; saat dilimi kayınca bir önceki güne düşmesin. */
+const fromInputDate = (v: string) => (v ? new Date(`${v}T12:00:00`).toISOString() : null)
+
+/** Kişinin bu kitapla ilişkisi: okuma durumu, puan, yorum, okumalar, listeler. */
 export function ShelfBox({ work }: { work: WorkDetail }) {
   const set = useSetShelf()
   const remove = useRemoveShelf()
+  const reread = useReread()
   const shelf = work.me?.shelf ?? null
   const [review, setReview] = useState(shelf?.review ?? '')
   const [editing, setEditing] = useState(false)
+  const [showReads, setShowReads] = useState(false)
   if (!work.me) return null
 
-  const save = (patch: Partial<{ status: ReadingStatus; rating: number | null; review: string | null }>) =>
-    set.mutate({ workId: work.id, status: shelf?.status ?? 'read', rating: shelf?.rating ?? null, review: shelf?.review ?? null, ...patch })
+  const save = (patch: Partial<Omit<ShelfBody, 'workId'>>) =>
+    set.mutate({
+      workId: work.id, status: shelf?.status ?? 'read', rating: shelf?.rating ?? null, review: shelf?.review ?? null,
+      isPrivate: shelf?.isPrivate ?? false, hasSpoilers: shelf?.hasSpoilers ?? false, ...patch,
+    })
+  const pages = Math.max(0, ...work.editions.map((e) => e.pageCount ?? 0)) || null
+  const open = shelf?.reads.find((r) => !r.finishedAt && !r.abandoned)
+  const finishedCount = shelf?.reads.filter((r) => r.finishedAt && !r.abandoned).length ?? 0
+  const error = set.error ?? remove.error ?? reread.error
 
   return (
     <Card className="flex flex-col gap-3 px-5 py-4">
@@ -55,37 +92,211 @@ export function ShelfBox({ work }: { work: WorkDetail }) {
         ))}
         <span className="ml-auto"><Stars value={shelf?.rating ?? null} onChange={(r) => save({ rating: r })} /></span>
       </div>
+
+      {open && <PageProgress read={open} pages={pages} />}
+
       {shelf && (editing || !shelf.review ? (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); save({ review: review.trim() || null }); setEditing(false) }}>
           <textarea rows={2} maxLength={4000} value={review} onChange={(e) => setReview(e.target.value)} placeholder="Bu kitap hakkında birkaç söz (isteğe bağlı)"
             className={`${inputClass} h-auto py-2 text-sm`} />
-          <div className="flex gap-2"><Button type="submit" className="h-9 px-3" disabled={set.isPending}>Yorumu kaydet</Button></div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="submit" className="h-9 px-3" disabled={set.isPending}>Yorumu kaydet</Button>
+            <label className="flex items-center gap-1.5 text-[13px] text-ink-2">
+              <input type="checkbox" checked={shelf.hasSpoilers} onChange={(e) => save({ hasSpoilers: e.target.checked })} /> Sürprizi bozuyor
+            </label>
+            <label className="flex items-center gap-1.5 text-[13px] text-ink-2">
+              <input type="checkbox" checked={shelf.isPrivate} onChange={(e) => save({ isPrivate: e.target.checked })} /> Sadece ben göreyim
+            </label>
+          </div>
         </form>
       ) : (
-        <p className="m-0 text-sm text-ink-2">“{shelf.review}” <button type="button" onClick={() => setEditing(true)} className="text-accent-ink">Düzenle</button></p>
+        <p className="m-0 text-sm text-ink-2">“{shelf.review}” <button type="button" onClick={() => setEditing(true)} className="text-accent-ink">Düzenle</button>
+          {shelf.isPrivate && <span className="ml-2 text-xs text-muted">· sadece sen görüyorsun</span>}</p>
       ))}
-      {(set.error ?? remove.error) && <p role="alert" className="m-0 text-sm text-warn">{(set.error ?? remove.error)!.message}</p>}
+
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        {shelf && (
+          <button type="button" onClick={() => setShowReads((v) => !v)} className="text-accent-ink" aria-expanded={showReads}>
+            {finishedCount > 0 ? `${finishedCount} kez okudun` : 'Okuma tarihleri'} {showReads ? '▴' : '▾'}
+          </button>
+        )}
+        {shelf && !open && shelf.status === 'read' && (
+          <button type="button" disabled={reread.isPending} onClick={() => reread.mutate(work.id)} className="text-accent-ink">
+            <RotateCcw size={13} aria-hidden className="mr-1 inline" />Yeniden oku
+          </button>
+        )}
+        <span className="ml-auto"><AddToList workId={work.id} /></span>
+      </div>
+      {shelf && showReads && <ReadHistory workId={work.id} reads={shelf.reads} />}
+      {error && <p role="alert" className="m-0 text-sm text-warn">{error.message}</p>}
     </Card>
   )
 }
 
-export function Reviews({ work }: { work: WorkDetail }) {
+/** Basılı kitapta "şu sayfadayım" — yüzde çubuğuyla. */
+function PageProgress({ read, pages }: { read: ReadThrough; pages: number | null }) {
+  const update = useUpdateRead()
+  const [page, setPage] = useState(read.currentPage?.toString() ?? '')
+  const current = Number(page) || 0
+  const pct = pages ? Math.min(100, Math.round((current / pages) * 100)) : null
+  return (
+    <form className="flex flex-wrap items-center gap-2 text-[13px]" onSubmit={(e) => {
+      e.preventDefault()
+      update.mutate({ id: read.id, body: { ...read, currentPage: current || null } })
+    }}>
+      <span className="text-ink-2">Okuyorsun</span>
+      <input type="number" min={0} max={pages ?? undefined} value={page} onChange={(e) => setPage(e.target.value)} aria-label="Şu anki sayfa"
+        placeholder="sayfa" className={`${inputClass} h-8 w-20 text-[13px]`} />
+      {pages && <span className="text-muted">/ {pages}</span>}
+      <Button type="submit" className="h-8 px-2.5 text-[13px]" disabled={update.isPending}>Kaydet</Button>
+      {pct !== null && (
+        <span className="flex min-w-[120px] flex-1 items-center gap-2">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle"><span className="block h-full bg-accent" style={{ width: `${pct}%` }} /></span>
+          <span className="text-muted">%{pct}</span>
+        </span>
+      )}
+    </form>
+  )
+}
+
+function ReadHistory({ workId, reads }: { workId: number; reads: ReadThrough[] }) {
+  const add = useAddRead()
+  const del = useDeleteRead()
+  const [adding, setAdding] = useState(false)
+  return (
+    <div className="flex flex-col gap-2 rounded-[10px] bg-subtle/60 p-3">
+      {reads.length === 0 && <p className="m-0 text-[13px] text-muted">Henüz okuma kaydı yok.</p>}
+      {reads.map((r) => <ReadRow key={r.id} read={r} onDelete={() => del.mutate(r.id)} />)}
+      {adding ? (
+        <ReadForm initial={{ startedAt: null, finishedAt: null, abandoned: false, format: 'paper', currentPage: null }}
+          onCancel={() => setAdding(false)}
+          onSave={(body) => add.mutate({ workId, body }, { onSuccess: () => setAdding(false) })} pending={add.isPending} />
+      ) : (
+        <button type="button" onClick={() => setAdding(true)} className="self-start text-[13px] text-accent-ink">+ Geçmiş bir okuma ekle</button>
+      )}
+      {(add.error ?? del.error) && <p role="alert" className="m-0 text-[13px] text-warn">{(add.error ?? del.error)!.message}</p>}
+    </div>
+  )
+}
+
+function ReadRow({ read, onDelete }: { read: ReadThrough; onDelete: () => void }) {
+  const update = useUpdateRead()
+  const [edit, setEdit] = useState(false)
+  if (edit) {
+    return <ReadForm initial={read} pending={update.isPending} onCancel={() => setEdit(false)}
+      onSave={(body) => update.mutate({ id: read.id, body }, { onSuccess: () => setEdit(false) })} />
+  }
+  const d = (s: string | null) => (s ? dateFmt.format(new Date(s)) : '?')
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <span className="flex-1">
+        {d(read.startedAt)} → {read.finishedAt ? d(read.finishedAt) : 'devam ediyor'}
+        <span className="text-muted"> · {formatLabels[read.format]}{read.abandoned ? ' · bırakıldı' : ''}</span>
+      </span>
+      <button type="button" onClick={() => setEdit(true)} className="text-accent-ink">Düzenle</button>
+      <button type="button" onClick={() => { if (confirm('Bu okuma kaydı silinsin mi?')) onDelete() }} className="text-muted hover:text-warn">Sil</button>
+    </div>
+  )
+}
+
+function ReadForm({ initial, onSave, onCancel, pending }: {
+  initial: ReadThroughInput; onSave: (b: ReadThroughInput) => void; onCancel: () => void; pending: boolean
+}) {
+  const [start, setStart] = useState(toInputDate(initial.startedAt))
+  const [end, setEnd] = useState(toInputDate(initial.finishedAt))
+  const [format, setFormat] = useState<ReadFormat>(initial.format)
+  const [abandoned, setAbandoned] = useState(initial.abandoned)
+  return (
+    <form className="flex flex-wrap items-end gap-2 text-[13px]" onSubmit={(e) => {
+      e.preventDefault()
+      onSave({ startedAt: fromInputDate(start), finishedAt: fromInputDate(end), format, abandoned, currentPage: initial.currentPage })
+    }}>
+      <label className="flex flex-col gap-1">Başladım<input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${inputClass} h-8 text-[13px]`} /></label>
+      <label className="flex flex-col gap-1">Bitirdim<input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={`${inputClass} h-8 text-[13px]`} /></label>
+      <select aria-label="Biçim" value={format} onChange={(e) => setFormat(e.target.value as ReadFormat)} className={`${inputClass} h-8 w-auto text-[13px]`}>
+        {(Object.keys(formatLabels) as ReadFormat[]).map((f) => <option key={f} value={f}>{formatLabels[f]}</option>)}
+      </select>
+      <label className="flex h-8 items-center gap-1.5"><input type="checkbox" checked={abandoned} onChange={(e) => setAbandoned(e.target.checked)} /> Bıraktım</label>
+      <Button type="submit" variant="primary" className="h-8 px-3 text-[13px]" disabled={pending}>Kaydet</Button>
+      <Button variant="ghost" className="h-8 px-2 text-[13px]" onClick={onCancel}>Vazgeç</Button>
+    </form>
+  )
+}
+
+/** "Listeye ekle" açılır menüsü: listelerim + yeni liste. */
+export function AddToList({ workId }: { workId: number }) {
+  const [open, setOpen] = useState(false)
+  const lists = useListsContaining(workId, open)
+  const add = useAddToList()
+  const removeItem = useRemoveFromList()
+  const create = useCreateList()
+  const [name, setName] = useState('')
+  return (
+    <span className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 text-accent-ink">
+        <ListPlus size={14} aria-hidden /> Listeye ekle
+      </button>
+      {open && (
+        <div className="absolute right-0 z-20 mt-2 flex w-64 flex-col gap-1 rounded-[12px] border border-line bg-surface p-2 shadow-lg">
+          {(lists.data ?? []).map((l) => (
+            <label key={l.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-subtle">
+              <input type="checkbox" checked={l.contains}
+                onChange={(e) => (e.target.checked ? add : removeItem).mutate({ listId: l.id, workId }, { onSuccess: () => void lists.refetch() })} />
+              <span className="flex-1 truncate">{l.name}</span>
+              <span className="text-xs text-muted">{l.count}</span>
+            </label>
+          ))}
+          {lists.data?.length === 0 && <p className="m-0 px-2 py-1 text-[13px] text-muted">Henüz listen yok.</p>}
+          <form className="mt-1 flex gap-1 border-t border-line pt-2" onSubmit={async (e) => {
+            e.preventDefault()
+            if (!name.trim()) return
+            const { id } = await create.mutateAsync({ name: name.trim(), description: null, isPublic: false })
+            await add.mutateAsync({ listId: id, workId })
+            setName('')
+            void lists.refetch()
+          }}>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Yeni liste" aria-label="Yeni liste adı" className={`${inputClass} h-8 min-w-0 flex-1 text-[13px]`} />
+            <Button type="submit" className="h-8 px-2 text-[13px]" disabled={create.isPending}>Ekle</Button>
+          </form>
+        </div>
+      )}
+    </span>
+  )
+}
+
+export function Reviews({ work, canModerate }: { work: WorkDetail; canModerate: boolean }) {
   const reviews = useReviews(work.id)
-  const rows = reviews.data ?? []
-  if (rows.length === 0) return null
+  const removeReview = useRemoveReview(work.id)
+  const [revealed, setRevealed] = useState<Set<number>>(new Set())
+  const rows = (reviews.data ?? []).filter((r) => r.review)
+  if (rows.length === 0 && work.ratingCount === 0) return null
   return (
     <Card className="flex flex-col gap-3 px-5 py-4">
       <h2 className="m-0 flex items-center gap-2 text-base font-semibold">
-        Okurlar <span className="text-sm font-medium text-muted">· {work.ratingCount > 0 ? `${work.ratingAvg.toFixed(1)} / 5, ${work.ratingCount} puan` : 'puan yok'}</span>
+        Okurlar <span className="text-sm font-medium text-muted">· {work.ratingCount > 0 ? `${work.ratingAvg.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} / 5, ${work.ratingCount} puan` : 'puan yok'}</span>
       </h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {rows.filter((r) => r.review).slice(0, 20).map((r, i) => (
-          <li key={i} className="flex flex-col gap-1 border-t border-line pt-3 first:border-0 first:pt-0">
-            <span className="flex items-center gap-2 text-sm font-medium">{r.userName} {r.rating && <Stars value={r.rating} size={14} />}
-              <span className="text-xs font-normal text-muted">{dateFmt.format(new Date(r.updatedAt))}</span></span>
-            <p className="m-0 whitespace-pre-line text-sm text-ink-2">{r.review}</p>
-          </li>
-        ))}
+        {rows.slice(0, 30).map((r) => {
+          const hidden = r.hasSpoilers && !r.isMine && !revealed.has(r.userId)
+          return (
+            <li key={r.userId} className="flex flex-col gap-1 border-t border-line pt-3 first:border-0 first:pt-0">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{r.isMine ? 'Sen' : r.userName} {r.rating && <Stars value={r.rating} size={14} />}
+                <span className="text-xs font-normal text-muted">{dateFmt.format(new Date(r.updatedAt))}</span>
+                {r.hasSpoilers && <span className="text-xs font-normal text-warn">sürpriz bozan</span>}
+                {canModerate && !r.isMine && (
+                  <button type="button" className="ml-auto text-xs font-normal text-muted hover:text-warn"
+                    onClick={() => { if (confirm('Bu yorum kaldırılsın mı? Puanı kalır.')) removeReview.mutate(r.userId) }}>Kaldır</button>
+                )}
+              </span>
+              {hidden ? (
+                <button type="button" onClick={() => setRevealed((s) => new Set(s).add(r.userId))}
+                  className="self-start rounded-md bg-subtle px-3 py-2 text-left text-sm text-muted">Sürprizi bozabilir — göstermek için dokun</button>
+              ) : (
+                <p className="m-0 whitespace-pre-line text-sm text-ink-2">{r.review}</p>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </Card>
   )

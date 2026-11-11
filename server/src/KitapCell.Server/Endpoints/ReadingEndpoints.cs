@@ -119,6 +119,16 @@ public static class ReadingEndpoints
                 p = new ReadingProgress { UserId = userId, DigitalFileId = id, Locator = body.Locator, StartedAt = now };
                 db.ReadingProgress.Add(p);
             }
+            // Okuma süresi: art arda gelen kayıtlar arasındaki süre (en çok 3 dk; uzun ara = okumuyor).
+            var gap = (now - p.UpdatedAt).TotalSeconds;
+            if (p.UpdatedAt != default && gap is > 0 and <= 180)
+            {
+                var local = TimeZoneInfo.ConvertTime(now, clock.LocalTimeZone);
+                var day = local.Year * 10000 + local.Month * 100 + local.Day;
+                var rd = await db.ReadingDays.FirstOrDefaultAsync(d => d.UserId == userId && d.Day == day);
+                if (rd is null) db.ReadingDays.Add(rd = new ReadingDay { UserId = userId, Day = day });
+                rd.Seconds += (long)gap;
+            }
             p.Locator = body.Locator;
             p.Percent = body.Percent;
             p.UpdatedAt = now;

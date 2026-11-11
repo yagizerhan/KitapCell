@@ -49,6 +49,8 @@ export interface WorkListItem {
   hasDigital: boolean
   ratingAvg: number
   coverEditionId: number | null
+  series?: string | null
+  seriesIndex?: number | null
 }
 
 export interface CopyDto {
@@ -87,7 +89,172 @@ export interface WorkDetail {
   editions: EditionDto[]
   categoryId: number
   holdsWaiting: number
-  me: { hold: HoldDto | null; loanDueAt: string | null; shelf: { status: ReadingStatus; rating: number | null; review: string | null } | null } | null
+  me: { hold: HoldDto | null; loanDueAt: string | null; shelf: MyShelf | null } | null
+  series: { id: number; name: string; index: number | null } | null
+  tags: TagDto[]
+  authorRefs: { id: number; name: string; role: 'author' | 'translator' | 'editor' | 'illustrator' }[]
+}
+
+export interface MyShelf {
+  status: ReadingStatus
+  /** 0,5–5 */
+  rating: number | null
+  review: string | null
+  isPrivate: boolean
+  hasSpoilers: boolean
+  reads: ReadThrough[]
+}
+
+export type ReadFormat = 'paper' | 'ebook' | 'audio'
+
+export interface ReadThrough {
+  id: number
+  startedAt: string | null
+  finishedAt: string | null
+  abandoned: boolean
+  format: ReadFormat
+  currentPage: number | null
+}
+
+export interface ReadThroughInput {
+  startedAt: string | null
+  finishedAt: string | null
+  abandoned: boolean
+  format: ReadFormat
+  currentPage: number | null
+}
+
+export interface TagDto {
+  id: number
+  name: string
+  workCount: number
+}
+
+export interface SeriesDto {
+  id: number
+  name: string
+  workCount: number
+}
+
+export interface RelatedWorks {
+  series: WorkListItem[]
+  sameAuthor: WorkListItem[]
+  readersAlsoRead: WorkListItem[]
+}
+
+export interface AuthorDetail {
+  id: number
+  name: string
+  bio: string | null
+  works: WorkListItem[]
+}
+
+export interface BookListSummary {
+  id: number
+  name: string
+  description: string | null
+  isPublic: boolean
+  count: number
+  owner: string
+  isMine: boolean
+  coverEditionIds: number[]
+  updatedAt: string
+}
+
+export interface BookListDetail {
+  id: number
+  name: string
+  description: string | null
+  isPublic: boolean
+  owner: string
+  isMine: boolean
+  works: WorkListItem[]
+}
+
+export interface ListMembership {
+  id: number
+  name: string
+  isPublic: boolean
+  count: number
+  contains: boolean
+}
+
+export type AnnotationKind = 'bookmark' | 'highlight' | 'note'
+
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple'
+
+export interface Annotation {
+  id: number
+  fileId: number
+  kind: AnnotationKind
+  locator: string
+  text: string | null
+  note: string | null
+  color: HighlightColor | null
+  percent: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AnnotationGroup {
+  workId: number
+  title: string
+  authors: string[]
+  coverEditionId: number | null
+  items: Annotation[]
+}
+
+export interface CountItem {
+  name: string
+  count: number
+  id: number | null
+}
+
+export interface ReadingStats {
+  year: number | null
+  years: number[]
+  books: number
+  pages: number
+  avgRating: number | null
+  rereads: number
+  abandoned: number
+  avgDaysToFinish: number | null
+  months: { month: number; books: number; pages: number }[]
+  categories: CountItem[]
+  authors: CountItem[]
+  ratings: CountItem[]
+  formats: CountItem[]
+  languages: CountItem[]
+  longest: { workId: number; title: string; pages: number | null; coverEditionId: number | null } | null
+  shortest: { workId: number; title: string; pages: number | null; coverEditionId: number | null } | null
+  annotations: number
+  readingMinutes: number
+  streakDays: number
+  longestStreak: number
+  days: { date: string; minutes: number }[]
+}
+
+export interface ImportRow {
+  title: string
+  authors: string[]
+  isbn: string | null
+  status: ReadingStatus
+  rating: number | null
+  review: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  readCount: number
+  lists: string[]
+  publisher: string | null
+  year: number | null
+  pages: number | null
+}
+
+export interface ImportResult {
+  matched: number
+  created: number
+  skipped: number
+  skippedTitles: string[]
 }
 
 export interface CategoryDto {
@@ -224,6 +391,9 @@ export interface NewBook {
   location: string | null
   source: BookMetadata['source']
   coverUrl: string | null
+  series?: string | null
+  seriesIndex?: number | null
+  tags?: string[]
 }
 
 export interface CreateBookResult {
@@ -338,6 +508,9 @@ export interface WorkUpdate {
   publisher: string | null
   publishedYear: number | null
   pageCount: number | null
+  series: string | null
+  seriesIndex: number | null
+  tags: string[]
 }
 
 export interface CopyUpdate {
@@ -363,6 +536,15 @@ export interface LoanPolicy {
   maxReputation: number
   maxRenewals: number
   holdDays: number
+  maxActiveHolds: number
+  fineBlockThreshold: number
+  lostFee: number
+  minHoursForReputation: number
+  timeZone: string
+  /** 0 = pazar … 6 = cumartesi */
+  closedWeekdays: number[]
+  /** yyyy-MM-dd */
+  holidays: string[]
 }
 
 export interface LibrarySettings {
@@ -413,6 +595,8 @@ export interface MyBook {
   startedAt: string | null
   finishedAt: string | null
   updatedAt: string
+  pageCount: number | null
+  currentPage: number | null
 }
 
 export interface Goal {
@@ -422,10 +606,13 @@ export interface Goal {
 }
 
 export interface Review {
+  userId: number
   userName: string
   rating: number | null
   review: string | null
   updatedAt: string
+  hasSpoilers: boolean
+  isMine: boolean
 }
 
 export interface BorrowerRow {
