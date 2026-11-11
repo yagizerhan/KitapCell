@@ -28,3 +28,6 @@ Thumbs.db
 # Yayın çıktıları
 publish/
 *.exe
+
+# Yerel geliştirme aracı ayarları
+.claude/

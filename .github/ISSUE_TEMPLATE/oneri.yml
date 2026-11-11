@@ -1,0 +1,20 @@
+name: Özellik önerisi
+description: KitapCell'e eklenmesini istediğin bir şey
+labels: [öneri]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Ne yapmak istiyorsun?
+      description: Özellikten önce ihtiyacı anlat (ör. "sınıf sınıf kim kaç kitap okudu görmek istiyorum").
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Nasıl olabilir?
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Hangi kullanım için?
+      options: [Okul / kurum, Ev / kişisel, İkisi de]

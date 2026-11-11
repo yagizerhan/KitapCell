@@ -1,0 +1,38 @@
+name: Hata bildirimi
+description: Bir şey beklendiği gibi çalışmıyor
+labels: [hata]
+body:
+  - type: markdown
+    attributes:
+      value: "Güvenlik açığı bildireceksen burayı değil, SECURITY.md'deki gizli bildirim yolunu kullan."
+  - type: input
+    id: version
+    attributes:
+      label: KitapCell sürümü
+      description: Ayarlar sayfasının en altında yazar (ör. 1.0.0)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Çalışma biçimi
+      options: [Masaüstü uygulaması (Windows), Windows servisi, Docker, Kaynaktan]
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profil
+      options: [Kurum, Kişisel]
+  - type: textarea
+    id: steps
+    attributes:
+      label: Ne yaptın, ne bekledin, ne oldu?
+      placeholder: "1. Ödünç masasında üye kartını okuttum\n2. ...\nBeklenen: ...\nOlan: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Günlük / ekran görüntüsü
+      description: Paylaşmadan önce üye adlarını ve e-postaları sil.
