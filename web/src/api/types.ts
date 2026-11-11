@@ -29,6 +29,7 @@ export interface Me {
   mustChangePassword: boolean
   profile: LibraryProfile
   libraryName: string
+  socialEnabled: boolean
 }
 
 export interface Paged<T> {
@@ -552,6 +553,90 @@ export interface LibrarySettings {
   profile: LibraryProfile
   guestAccess: GuestAccess
   loanPolicy: LoanPolicy
+  socialEnabled: boolean
+}
+
+export type NotificationType =
+  | 'dueSoon' | 'overdue' | 'holdReady' | 'fineAdded'
+  | 'newFollower' | 'friendStarted' | 'friendFinished' | 'friendRated' | 'friendReviewed' | 'friendList' | 'activityLiked' | 'activityComment'
+  | 'newInSeries' | 'newByAuthor' | 'wantedAvailable'
+
+export interface NotificationDto {
+  id: number
+  type: NotificationType
+  text: string
+  link: string | null
+  actorUserId: number | null
+  workId: number | null
+  coverEditionId: number | null
+  createdAt: string
+  read: boolean
+}
+
+export interface NotificationPage {
+  items: NotificationDto[]
+  unread: number
+}
+
+export interface SocialSettings {
+  shareActivity: boolean
+  muted: NotificationType[]
+}
+
+export type ActivityKind = 'started' | 'finished' | 'rated' | 'reviewed' | 'abandoned' | 'wantToRead' | 'listShared' | 'followed'
+
+export interface ActivityComment {
+  id: number
+  userId: number
+  userName: string
+  text: string
+  createdAt: string
+  canDelete: boolean
+}
+
+export interface ActivityDto {
+  id: number
+  userId: number
+  userName: string
+  kind: ActivityKind
+  workId: number | null
+  title: string | null
+  authors: string[]
+  coverEditionId: number | null
+  listId: number | null
+  listName: string | null
+  targetUserId: number | null
+  targetName: string | null
+  rating: number | null
+  excerpt: string | null
+  createdAt: string
+  likes: number
+  likedByMe: boolean
+  comments: ActivityComment[]
+}
+
+export interface PersonRow {
+  id: number
+  name: string
+  read: number
+  followers: number
+  following: boolean
+  isMe: boolean
+}
+
+export interface Profile {
+  id: number
+  name: string
+  isMe: boolean
+  following: boolean
+  followsYou: boolean
+  followers: number
+  followingCount: number
+  readTotal: number
+  readThisYear: number
+  reading: WorkListItem[]
+  lists: BookListSummary[]
+  activity: ActivityDto[]
 }
 
 // ── Raporlar ────────────────────────────────────────────────────────────────

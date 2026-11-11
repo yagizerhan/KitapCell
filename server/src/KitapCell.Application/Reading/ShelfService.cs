@@ -1,3 +1,4 @@
+using KitapCell.Application.Social;
 using KitapCell.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,9 +18,15 @@ public sealed class ShelfException(string message) : Exception(message);
 /// Durum değişince açık okuma açılır/kapanır; elle eklenen okumalar durumu ve son tarihleri günceller.
 /// Puan değişince eserin ortalaması yeniden hesaplanır.
 /// </summary>
-public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
+public sealed class ShelfService(IAppDbContext db, TimeProvider clock, ActivityService? activity = null)
 {
     public const int MaxReviewLength = 4000;
+
+    /// <summary>İçe aktarmada yüzlerce "bitirdi" etkinliği akışa ve takipçilere düşmesin.</summary>
+    public bool SuppressActivity { get; set; }
+
+    private Task RecordAsync(int userId, int workId, ActivityService.ShelfSnapshot before, UserBook after, CancellationToken ct) =>
+        activity is null || SuppressActivity ? Task.CompletedTask : activity.RecordShelfChangeAsync(userId, workId, before, after, ct);
 
     /// <summary>API'deki yıldız (0,5–5) → saklanan yarım yıldız birimi (1–10).</summary>
     public static int? ToHalfStars(double? stars)
@@ -42,6 +49,7 @@ public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var row = await db.UserBooks.FirstOrDefaultAsync(x => x.UserId == userId && x.WorkId == workId, ct);
         var isNew = row is null;
+        var before = new ActivityService.ShelfSnapshot(row?.Status, row?.Rating, row?.Review, row?.IsPrivate ?? false);
         if (row is null)
         {
             row = new UserBook { UserId = userId, WorkId = workId, Status = input.Status };
@@ -57,6 +65,7 @@ public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(ct);
         await SyncDatesAsync(row, ct);
         if (ratingChanged) await RecomputeRatingAsync(workId, ct);
+        await RecordAsync(userId, workId, before, row, ct);
         return row;
     }
 
@@ -80,6 +89,7 @@ public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var row = await db.UserBooks.FirstOrDefaultAsync(x => x.UserId == userId && x.WorkId == workId, ct);
         var target = finished ? ReadingStatus.Read : ReadingStatus.Reading;
+        var before = new ActivityService.ShelfSnapshot(row?.Status, row?.Rating, row?.Review, row?.IsPrivate ?? false);
         if (row is null)
         {
             row = new UserBook { UserId = userId, WorkId = workId, Status = target };
@@ -91,6 +101,7 @@ public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         await SyncDatesAsync(row, ct);
+        await RecordAsync(userId, workId, before, row, ct);
     }
 
     /// <summary>Kitabı yeniden okumaya başlar: yeni bir okuma açılır, durum "okuyorum" olur.</summary>
@@ -110,10 +121,12 @@ public sealed class ShelfService(IAppDbContext db, TimeProvider clock)
             open = new ReadThrough { UserId = userId, WorkId = workId, StartedAt = now, UpdatedAt = now };
             db.ReadThroughs.Add(open);
         }
+        var before = new ActivityService.ShelfSnapshot(row.Status == ReadingStatus.Reading ? null : row.Status, row.Rating, row.Review, row.IsPrivate);
         row.Status = ReadingStatus.Reading;
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         await SyncDatesAsync(row, ct);
+        await RecordAsync(userId, workId, before, row, ct);
         return open;
     }
 

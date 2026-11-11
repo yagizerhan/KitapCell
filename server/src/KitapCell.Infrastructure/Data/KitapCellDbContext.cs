@@ -34,6 +34,11 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<WorkTag> WorkTags => Set<WorkTag>();
     public DbSet<ReadingDay> ReadingDays => Set<ReadingDay>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<ActivityLike> ActivityLikes => Set<ActivityLike>();
+    public DbSet<ActivityComment> ActivityComments => Set<ActivityComment>();
+    public DbSet<Follow> Follows => Set<Follow>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -95,6 +100,48 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             e.Property(x => x.Color).HasMaxLength(20);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.DigitalFile).WithMany().HasForeignKey(x => x.DigitalFileId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Notification>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasIndex(x => new { x.UserId, x.Key }).IsUnique().HasFilter("\"Key\" IS NOT NULL");
+            e.Property(x => x.Text).HasMaxLength(500);
+            e.Property(x => x.Link).HasMaxLength(300);
+            e.Property(x => x.Key).HasMaxLength(120);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Activity>(e =>
+        {
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.Property(x => x.Excerpt).HasMaxLength(600);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Work).WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ActivityLike>(e =>
+        {
+            e.HasKey(x => new { x.ActivityId, x.UserId });
+            e.HasOne(x => x.Activity).WithMany(a => a.Likes).HasForeignKey(x => x.ActivityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ActivityComment>(e =>
+        {
+            e.HasIndex(x => x.ActivityId);
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.HasOne(x => x.Activity).WithMany(a => a.Comments).HasForeignKey(x => x.ActivityId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Follow>(e =>
+        {
+            e.HasKey(x => new { x.FollowerId, x.FolloweeId });
+            e.HasIndex(x => x.FolloweeId);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.FollowerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.FolloweeId).OnDelete(DeleteBehavior.NoAction);
         });
 
         b.Entity<ReadingDay>(e =>

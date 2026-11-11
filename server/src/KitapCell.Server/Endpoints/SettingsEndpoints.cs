@@ -3,7 +3,7 @@ using KitapCell.Infrastructure;
 
 namespace KitapCell.Server.Endpoints;
 
-public sealed record LibrarySettings(string LibraryName, LibraryProfile Profile, GuestAccess GuestAccess, LoanPolicy LoanPolicy);
+public sealed record LibrarySettings(string LibraryName, LibraryProfile Profile, GuestAccess GuestAccess, LoanPolicy LoanPolicy, bool SocialEnabled = true);
 
 public static class SettingsEndpoints
 {
@@ -15,7 +15,8 @@ public static class SettingsEndpoints
             await settings.GetAsync(SettingsStore.NameKey, "KitapCell"),
             await settings.GetAsync(SettingsStore.ProfileKey, LibraryProfile.Institution),
             await settings.GetAsync(CatalogEndpoints.GuestAccessKey, GuestAccess.None),
-            await settings.GetLoanPolicyAsync()));
+            await settings.GetLoanPolicyAsync(),
+            await settings.GetAsync(SocialEndpoints.SocialEnabledKey, true)));
 
         g.MapPut("/", async (LibrarySettings body, SettingsStore settings) =>
         {
@@ -48,6 +49,7 @@ public static class SettingsEndpoints
             await settings.SetAsync(SettingsStore.ProfileKey, body.Profile);
             await settings.SetAsync(CatalogEndpoints.GuestAccessKey, body.GuestAccess);
             await settings.SetAsync(SettingsStore.LoanPolicyKey, p);
+            await settings.SetAsync(SocialEndpoints.SocialEnabledKey, body.SocialEnabled);
             return Results.NoContent();
         })
             .Audited("settings.update", details: a => System.Text.Json.JsonSerializer.Serialize(a.OfType<LibrarySettings>().FirstOrDefault()));

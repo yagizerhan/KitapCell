@@ -69,10 +69,16 @@ public static class CirculationEndpoints
         });
 
         g.MapPost("/loans/return", async (ReturnRequest req, ClaimsPrincipal user, CirculationService circulation,
-            SettingsStore settings, KitapCellDbContext db) =>
+            SettingsStore settings, KitapCellDbContext db, KitapCell.Application.Social.ActivityService activity) =>
         {
             var policy = await settings.GetLoanPolicyAsync();
             var result = await circulation.ReturnAsync(req.Barcodes, policy, user.UserId());
+            // Ayırtmaya gitmeyen, rafa dönen kitap: "okuyacağım" rafına koyanlara haber ver.
+            foreach (var item in result.Items.Where(i => i.HoldFor is null))
+            {
+                var workId = await db.Editions.Where(e => e.Id == item.Loan.Copy!.EditionId).Select(e => e.WorkId).FirstAsync();
+                await activity.WantedAvailableAsync(workId);
+            }
             var titles = await db.Copies.AsNoTracking()
                 .Where(c => req.Barcodes.Contains(c.Barcode))
                 .Select(c => new { c.Barcode, c.Edition!.Work!.Title })

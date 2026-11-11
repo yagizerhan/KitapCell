@@ -35,6 +35,7 @@ public sealed class LibraryImportService(IAppDbContext db, CatalogService catalo
     public async Task<ImportResult> ImportAsync(int userId, IReadOnlyList<ImportRow> rows, bool createMissing, CancellationToken ct = default)
     {
         if (rows.Count > MaxRows) throw new ShelfException($"Bir seferde en fazla {MaxRows} satır aktarılabilir.");
+        shelf.SuppressActivity = true;
         var categoryId = await db.Categories.OrderBy(c => c.Name == "Genel" ? 0 : 1).ThenBy(c => c.SortOrder)
             .Select(c => (int?)c.Id).FirstOrDefaultAsync(ct);
         int matched = 0, created = 0;

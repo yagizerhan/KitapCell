@@ -57,7 +57,7 @@ public sealed record LoginRequest(string Login, string Password, bool Remember =
 
 public sealed record MeResponse(
     int Id, string DisplayName, string Role, IReadOnlyList<string> Permissions,
-    string? ClassName, bool MustChangePassword, LibraryProfile Profile, string LibraryName);
+    string? ClassName, bool MustChangePassword, LibraryProfile Profile, string LibraryName, bool SocialEnabled);
 
 public static class AuthEndpoints
 {
@@ -122,7 +122,7 @@ public static class AuthEndpoints
             var profile = await settings.GetAsync(SettingsStore.ProfileKey, LibraryProfile.Institution);
             var name = await settings.GetAsync(SettingsStore.NameKey, "KitapCell");
             return Results.Ok(new MeResponse(user.Id, user.DisplayName, user.Role, Roles.EffectivePermissions(user),
-                user.ClassName, user.MustChangePassword, profile, name));
+                user.ClassName, user.MustChangePassword, profile, name, await settings.GetAsync(SocialEndpoints.SocialEnabledKey, true)));
         }).RequireAuthorization();
     }
 }

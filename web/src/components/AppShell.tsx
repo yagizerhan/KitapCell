@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Highlighter, Home, Library, ListChecks, LogOut, Menu, Moon, PieChart, Repeat, Settings, Sun, User, Users, X } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Highlighter, Home, Library, ListChecks, LogOut, Menu, Moon, PieChart, Repeat, Rss, Settings, Sun, User, Users, X } from 'lucide-react'
+import { NotificationBell } from './NotificationBell'
 import { ApiError } from '../api/client'
 import { useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
@@ -11,6 +12,7 @@ const nav = [
   { to: '/', label: 'Ana sayfa', icon: Home, perm: 'reports.read' },
   { to: '/katalog', label: 'Katalog', icon: BookOpen, perm: 'catalog.read' },
   { to: '/kitapligim', label: 'Kitaplığım', icon: BookMarked, perm: null },
+  { to: '/akis', label: 'Akış', icon: Rss, perm: null },
   { to: '/listeler', label: 'Listeler', icon: ListChecks, perm: null },
   { to: '/istatistik', label: 'İstatistiklerim', icon: PieChart, perm: null },
   { to: '/notlarim', label: 'Notlarım', icon: Highlighter, perm: null },
@@ -48,22 +50,24 @@ export function AppShell() {
           <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white"><Library size={18} aria-hidden /></span>
           <span className="text-base font-bold">KitapCell</span>
         </Link>
+        <span className="ml-auto"><NotificationBell /></span>
         <button type="button" aria-expanded={menuOpen} aria-controls="ana-menu" onClick={() => setMenuOpen((o) => !o)}
-          aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'} className="ml-auto flex size-10 items-center justify-center rounded-lg text-ink hover:bg-subtle">
+          aria-label={menuOpen ? 'Menüyü kapat' : 'Menüyü aç'} className="flex size-10 items-center justify-center rounded-lg text-ink hover:bg-subtle">
           {menuOpen ? <X size={22} aria-hidden /> : <Menu size={22} aria-hidden />}
         </button>
       </div>
       <nav id="ana-menu" aria-label="Ana menü"
-        className={`${menuOpen ? 'flex' : 'hidden'} flex-col gap-1 border-b border-line bg-surface px-3.5 py-3 md:sticky md:top-0 md:flex md:h-screen md:w-[240px] md:shrink-0 md:border-r md:border-b-0 md:py-5`}>
+        className={`${menuOpen ? 'flex' : 'hidden'} relative flex-col gap-1 border-b border-line bg-surface px-3.5 py-3 md:sticky md:top-0 md:flex md:h-screen md:w-[240px] md:shrink-0 md:border-r md:border-b-0 md:py-5`}>
         <Link to="/" className="mb-3 hidden items-center gap-2.5 px-2.5 pb-2 text-ink no-underline md:flex">
           <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white">
             <Library size={18} aria-hidden />
           </span>
-          <span className="flex flex-col leading-tight">
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-base font-bold">KitapCell</span>
-            <span className="text-xs text-muted">{user.libraryName}</span>
+            <span className="truncate text-xs text-muted">{user.libraryName}</span>
           </span>
         </Link>
+        <span className="absolute left-[196px] top-5 hidden md:block"><NotificationBell /></span>
         {/* Menü öğeleri kendi içinde kayar; kullanıcı paneli her zaman en altta sabit kalır. */}
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {nav
@@ -73,6 +77,7 @@ export function AppShell() {
           // Kişisel profilde ödünç masası yok: "kime verdim" kitap sayfasından yapılır.
           .filter((n) => !(user.profile === 'personal' && (n.to === '/odunc' || n.to === '/sayim')))
           .filter((n) => !(user.profile === 'personal' && (n.to === '/hesabim' || n.to === '/kitapligim')))
+          .filter((n) => !(n.to === '/akis' && !user.socialEnabled))
           .map(({ to, label, icon: Icon }) => (
             <Link
               key={to}

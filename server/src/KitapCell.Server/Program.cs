@@ -66,6 +66,7 @@ builder.Services.AddRateLimiter(o =>
 // ── API ──────────────────────────────────────────────────────────────────────
 builder.Services.AddProblemDetails();
 builder.Services.AddHostedService<HoldExpiryService>();
+builder.Services.AddHostedService<NotificationScanService>();
 builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
@@ -129,6 +130,7 @@ api.MapAuditEndpoints();
 api.MapLibraryEndpoints();
 api.MapFineEndpoints();
 api.MapPersonalEndpoints();
+api.MapSocialEndpoints();
 api.MapNetworkEndpoints(urlsFromOutside);
 
 app.MapOpdsEndpoints();

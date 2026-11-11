@@ -268,11 +268,12 @@ public static class CatalogEndpoints
             return Results.Ok(new IsbnLookupResult(isbn13, existing?.WorkId, existing?.Title, meta));
         }).RequireAuthorization(Permissions.CatalogWrite);
 
-        g.MapPost("/works", async (NewBook body, CatalogService catalog, CancellationToken ct) =>
+        g.MapPost("/works", async (NewBook body, CatalogService catalog, KitapCell.Application.Social.ActivityService activity, CancellationToken ct) =>
         {
             try
             {
                 var result = await catalog.CreateAsync(body, ct);
+                if (!result.AddedToExisting) await activity.NewWorkAsync(result.WorkId, ct);
                 return Results.Created($"/api/v1/works/{result.WorkId}", result);
             }
             catch (CatalogValidationException ex)

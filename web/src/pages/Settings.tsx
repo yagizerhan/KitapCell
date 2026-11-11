@@ -122,6 +122,16 @@ function GeneralForm({ initial }: { initial: LibrarySettings }) {
         </div>
       </Card>
 
+      <Card className="flex flex-col gap-3 p-5">
+        <h2 className="m-0 text-base font-semibold">Sosyal</h2>
+        <label className="flex items-start gap-2.5 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={form.socialEnabled ?? true} onChange={(e) => setForm((f) => ({ ...f, socialEnabled: e.target.checked }))} />
+          <span>Okuma akışı, okur profilleri, takip, beğeni ve yorumlar açık
+            <span className="block text-xs text-muted">Kapatılınca akış ve profiller gizlenir; ödünç bildirimleri çalışmaya devam eder. Her okur kendi etkinliğini Bildirimler sayfasından gizleyebilir.</span>
+          </span>
+        </label>
+      </Card>
+
       {isInstitution && (
         <Card className="flex flex-col gap-4 p-5">
           <h2 className="m-0 text-base font-semibold">İtibar puanı</h2>

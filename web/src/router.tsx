@@ -13,6 +13,8 @@ import { MyLibrary } from './pages/MyLibrary'
 import { ListDetail, Lists } from './pages/Lists'
 import { MyNotes } from './pages/MyNotes'
 import { AuthorPage } from './pages/Author'
+import { Notifications } from './pages/Notifications'
+import { Feed, ProfilePage } from './pages/Feed'
 
 // Az kullanılan ve ağır sayfalar ayrı parça olarak, gerektiğinde yüklenir (PDF.js, QR, yazdırma).
 const Reader = lazyRouteComponent(() => import('./pages/Reader'), 'Reader')
@@ -54,6 +56,9 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/liste/$id', component: ListDetail }),
     createRoute({ getParentRoute: () => appRoute, path: '/notlarim', component: MyNotes }),
     createRoute({ getParentRoute: () => appRoute, path: '/yazar/$id', component: AuthorPage }),
+    createRoute({ getParentRoute: () => appRoute, path: '/bildirimler', component: Notifications }),
+    createRoute({ getParentRoute: () => appRoute, path: '/akis', component: Feed }),
+    createRoute({ getParentRoute: () => appRoute, path: '/okur/$id', component: ProfilePage }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),
     createRoute({ getParentRoute: () => appRoute, path: '/ayarlar', component: Settings }),

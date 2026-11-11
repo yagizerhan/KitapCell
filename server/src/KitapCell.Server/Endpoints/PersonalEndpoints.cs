@@ -83,7 +83,8 @@ public static class PersonalEndpoints
             return Results.Ok(lists.Select(l => new { l.Id, l.Name, l.IsPublic, l.Count, Contains = having.Contains(l.Id) }));
         });
 
-        me.MapPost("/lists", async (BookListInput body, ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock) =>
+        me.MapPost("/lists", async (BookListInput body, ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock,
+            KitapCell.Application.Social.ActivityService activity) =>
         {
             if (Invalid(body) is { } problem) return problem;
             var now = clock.GetUtcNow();
@@ -94,19 +95,23 @@ public static class PersonalEndpoints
             };
             db.BookLists.Add(list);
             await db.SaveChangesAsync();
+            if (list.IsPublic) await activity.RecordAsync(list.UserId, ActivityKind.ListShared, listId: list.Id);
             return Results.Ok(new { list.Id });
         });
 
-        me.MapPut("/lists/{id:int}", async (int id, BookListInput body, ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock) =>
+        me.MapPut("/lists/{id:int}", async (int id, BookListInput body, ClaimsPrincipal user, KitapCellDbContext db, TimeProvider clock,
+            KitapCell.Application.Social.ActivityService activity) =>
         {
             if (Invalid(body) is { } problem) return problem;
             var list = await db.BookLists.FirstOrDefaultAsync(l => l.Id == id && l.UserId == user.UserId());
             if (list is null) return Results.NotFound();
             list.Name = body.Name.Trim();
             list.Description = Clean(body.Description);
+            var becamePublic = body.IsPublic && !list.IsPublic;
             list.IsPublic = body.IsPublic;
             list.UpdatedAt = clock.GetUtcNow();
             await db.SaveChangesAsync();
+            if (becamePublic) await activity.RecordAsync(list.UserId, ActivityKind.ListShared, listId: list.Id);
             return Results.NoContent();
         });
 
@@ -346,6 +351,10 @@ public static class PersonalEndpoints
         if (s[0] is '=' or '+' or '-' or '@') s = "'" + s;
         return s.Contains(',') || s.Contains('"') || s.Contains('\n') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
     }
+
+    /// <summary>Bir okurun listeleri: kendisiyse hepsi, değilse herkese açık olanlar.</summary>
+    internal static Task<List<BookListDto>> ListsForAsync(KitapCellDbContext db, int me, int owner) =>
+        ListsAsync(db, me, l => l.UserId == owner && (l.IsPublic || owner == me));
 
     private static async Task<List<BookListDto>> ListsAsync(KitapCellDbContext db, int? me,
         System.Linq.Expressions.Expression<Func<BookList, bool>> filter)

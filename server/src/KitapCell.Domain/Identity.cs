@@ -23,6 +23,10 @@ public class User
     /// Rol, izin, durum veya şifre değişince yenilenir; eski damgalı oturumlar geçersiz olur.
     /// </summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
+    /// <summary>Okuma etkinliği (başladı, bitirdi, puan, yorum) başkalarının akışında görünsün mü; profil açık mı.</summary>
+    public bool ShareActivity { get; set; } = true;
+    /// <summary>Kapatılan bildirim türleri, virgülle (NotificationType adları).</summary>
+    public string MutedNotifications { get; set; } = "";
 
     public void RotateSecurityStamp() => SecurityStamp = Guid.NewGuid().ToString("N");
 }

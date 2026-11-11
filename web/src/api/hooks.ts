@@ -7,6 +7,7 @@ import type {
   FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation, MyBook, Goal, Review, BorrowerRow, OpenLoan, ReadingStatus,
   TagDto, SeriesDto, RelatedWorks, AuthorDetail, BookListSummary, BookListDetail, ListMembership, Annotation, AnnotationGroup,
   AnnotationKind, HighlightColor, ReadingStats, ImportRow, ImportResult, ReadThroughInput,
+  NotificationPage, SocialSettings, ActivityDto, PersonRow, Profile,
 } from './types'
 
 export const useSetupStatus = () =>
@@ -429,3 +430,65 @@ export const createBorrower = (body: { displayName: string; phone: string | null
 
 export const useOpenLoans = (enabled = true) =>
   useQuery({ queryKey: ['loans', 'open'], queryFn: () => api.get<OpenLoan[]>('/loans/open'), enabled })
+
+// ── Bildirimler ve sosyal ───────────────────────────────────────────────────
+
+export const useUnreadCount = (enabled = true) =>
+  useQuery({
+    queryKey: ['notifications', 'unread'], enabled, refetchInterval: 60_000, refetchOnWindowFocus: true,
+    queryFn: () => api.get<{ count: number }>('/me/notifications/unread'),
+  })
+
+export const useNotifications = (enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['notifications', 'list'], enabled, initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => api.get<NotificationPage>(`/me/notifications${qs({ before: pageParam, take: 30 })}`),
+    getNextPageParam: (last) => (last.items.length === 30 ? last.items.at(-1)!.id : undefined),
+  })
+
+function useNotificationMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) })
+}
+
+export const useMarkRead = () => useNotificationMutation<number[] | null>((ids) => api.post('/me/notifications/read', { ids }))
+
+export const useDeleteNotification = () => useNotificationMutation<number>((id) => api.del(`/me/notifications/${id}`))
+
+export const useSocialSettings = () => useQuery({ queryKey: ['me', 'social'], queryFn: () => api.get<SocialSettings>('/me/social') })
+
+export const useSaveSocialSettings = () => {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (b: SocialSettings) => api.put('/me/social', b), onSuccess: () => qc.invalidateQueries({ queryKey: ['me', 'social'] }) })
+}
+
+export const useFeed = (scope: 'following' | 'all') =>
+  useInfiniteQuery({
+    queryKey: ['feed', scope], initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => api.get<ActivityDto[]>(`/feed${qs({ scope, before: pageParam })}`),
+    getNextPageParam: (last) => (last.length === 30 ? last.at(-1)!.id : undefined),
+  })
+
+function useSocialMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['feed'] })
+      qc.invalidateQueries({ queryKey: ['people'] })
+    },
+  })
+}
+
+export const useToggleLike = () => useSocialMutation<number>((id) => api.post(`/activities/${id}/like`))
+
+export const useAddComment = () => useSocialMutation<{ id: number; text: string }>(({ id, text }) => api.post(`/activities/${id}/comments`, { text }))
+
+export const useDeleteComment = () => useSocialMutation<number>((id) => api.del(`/comments/${id}`))
+
+export const usePeople = (q: string) => useQuery({ queryKey: ['people', 'search', q], queryFn: () => api.get<PersonRow[]>(`/people${qs({ q: q || undefined })}`) })
+
+export const useProfile = (id: number) => useQuery({ queryKey: ['people', id], queryFn: () => api.get<Profile>(`/people/${id}`) })
+
+export const useFollow = () =>
+  useSocialMutation<{ id: number; follow: boolean }>(({ id, follow }) => (follow ? api.post(`/people/${id}/follow`) : api.del(`/people/${id}/follow`)))

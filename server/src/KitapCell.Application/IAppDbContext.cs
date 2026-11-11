@@ -32,6 +32,11 @@ public interface IAppDbContext
     DbSet<Tag> Tags { get; }
     DbSet<WorkTag> WorkTags { get; }
     DbSet<ReadingDay> ReadingDays { get; }
+    DbSet<Notification> Notifications { get; }
+    DbSet<Activity> Activities { get; }
+    DbSet<ActivityLike> ActivityLikes { get; }
+    DbSet<ActivityComment> ActivityComments { get; }
+    DbSet<Follow> Follows { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
