@@ -164,5 +164,25 @@ public static class LibraryEndpoints
                 .ToListAsync();
             return Results.Ok(rows.Select(r => r with { Overdue = r.DueAt < now }));
         });
+
+        // Ana sayfa kartı: geciken ve önümüzdeki 7 günde iadesi gelen ödünçlerin sayısı ve ilk 8'i.
+        // (Eskiden bütün açık ödünçler indirilip tarayıcıda süzülüyordu: 2000 ödünçte ~440 KB.)
+        desk.MapGet("/loans/due", async (int? take, KitapCellDbContext db, TimeProvider clock) =>
+        {
+            var now = clock.GetUtcNow();
+            var week = now.AddDays(7);
+            var n = Math.Clamp(take ?? 8, 1, 50);
+            var open = db.Loans.AsNoTracking().Where(l => l.ReturnedAt == null);
+            IQueryable<OpenLoanRow> Rows(IQueryable<Loan> q) => q.OrderBy(l => l.DueAt).Take(n)
+                .Select(l => new OpenLoanRow(l.Id, l.Copy!.Barcode, l.Copy.Edition!.WorkId, l.Copy.Edition.Work!.Title,
+                    l.BorrowerId, l.Borrower!.DisplayName, l.Borrower.Phone, l.LoanedAt, l.DueAt, l.DueAt < now));
+            var overdue = open.Where(l => l.DueAt < now);
+            var soon = open.Where(l => l.DueAt >= now && l.DueAt <= week);
+            return Results.Ok(new DueLoans(
+                await overdue.CountAsync(), await Rows(overdue).ToListAsync(),
+                await soon.CountAsync(), await Rows(soon).ToListAsync()));
+        });
     }
 }
+
+public sealed record DueLoans(int OverdueCount, IReadOnlyList<OpenLoanRow> Overdue, int SoonCount, IReadOnlyList<OpenLoanRow> Soon);

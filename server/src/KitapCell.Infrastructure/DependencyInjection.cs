@@ -33,6 +33,8 @@ public static class DependencyInjection
         services.AddSingleton<FileStore>();
         services.AddSingleton<BackupService>();
         services.AddHostedService<AutoBackupService>();
+        services.AddScoped<Ebooks.EbookImportService>();
+        services.AddHostedService<Ebooks.EbookFolderWatcher>();
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<MetadataLookup>();
 

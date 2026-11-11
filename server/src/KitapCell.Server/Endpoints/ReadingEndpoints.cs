@@ -61,6 +61,27 @@ public static class ReadingEndpoints
         }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery()
             .Audited("catalog.file.upload");
 
+        // E-kitap dosyalarından kitap: bilgiler dosyanın içinden okunur; katalogda varsa ona eklenir, yoksa yeni kitap açılır.
+        g.MapPost("/files/import", async (HttpRequest request, KitapCell.Infrastructure.Ebooks.EbookImportService importer, CancellationToken ct) =>
+        {
+            var limit = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 20 * (FileStore.MaxBytes + 1024 * 1024);
+            if (!request.HasFormContentType) return Results.Problem(title: "Dosya bekleniyordu.", statusCode: 400);
+            var form = await request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = 20 * FileStore.MaxBytes }, ct);
+            if (form.Files.Count is 0 or > 20) return Results.Problem(title: "Bir seferde 1–20 dosya yüklenebilir.", statusCode: 400);
+            var results = new List<KitapCell.Infrastructure.Ebooks.EbookImportResult>();
+            foreach (var file in form.Files)
+            {
+                await using var stream = file.OpenReadStream();
+                results.Add(await importer.ImportAsync(stream, Path.GetFileName(file.FileName), ct));
+            }
+            return Results.Ok(results);
+        }).RequireAuthorization(Permissions.CatalogWrite).DisableAntiforgery()
+            .Audited("catalog.file.import");
+
+        g.MapGet("/files/import/folder", (DataDirectory dir) => Results.Ok(new { folder = dir.Import }))
+            .RequireAuthorization(Permissions.SettingsWrite);
+
         g.MapDelete("/files/{id:int}", async (int id, KitapCellDbContext db, FileStore files, CancellationToken ct) =>
         {
             var row = await db.DigitalFiles.FirstOrDefaultAsync(f => f.Id == id, ct);

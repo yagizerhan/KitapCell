@@ -283,15 +283,16 @@ public static class CatalogEndpoints
         }).RequireAuthorization(Permissions.CatalogWrite)
             .Audited("catalog.work.create", details: a => a.OfType<KitapCell.Application.Catalog.NewBook>().FirstOrDefault()?.Title);
 
-        g.MapGet("/editions/{id:int}/cover", async (int id, ClaimsPrincipal user, KitapCellDbContext db,
-            SettingsStore settings, ICoverStore covers, HttpResponse response) =>
+        g.MapGet("/editions/{id:int}/cover", async (int id, int? w, ClaimsPrincipal user, KitapCellDbContext db,
+            SettingsStore settings, ICoverStore covers, HttpResponse response, CancellationToken ct) =>
         {
             // Katalog sayfasında 48 kapak var; her gezinmede 48 doğrulama isteği gitmesin. Kapak değişince en geç 1 saatte yenilenir
             // (kitap sayfası yüklemeden sonra ?v= ile hemen yeniler).
             response.Headers.CacheControl = "private, max-age=3600";
             if (!await CanReadCatalog(user, settings)) return Results.Unauthorized();
             var path = await db.Editions.AsNoTracking().Where(e => e.Id == id).Select(e => e.CoverPath).FirstOrDefaultAsync();
-            var full = covers.Resolve(path);
+            // ?w=320: listelerde küçük resim (asıl kapak yüzlerce KB olabiliyor).
+            var full = w is > 0 ? await covers.ThumbnailAsync(id, path, w.Value, ct) : covers.Resolve(path);
             if (full is null) return Results.NotFound();
             var info = new FileInfo(full);
             var type = info.Extension switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };

@@ -266,6 +266,9 @@ function useCirculationMutation<TVars>(fn: (v: TVars) => Promise<unknown>) {
       qc.invalidateQueries({ queryKey: ['holds'] })
       qc.invalidateQueries({ queryKey: ['work'] })
       qc.invalidateQueries({ queryKey: ['works'] })
+      // Yenileme iade tarihini, kayıp işaretleme ödüncü değiştirir: ödünç listeleri ve raporlar da tazelensin.
+      qc.invalidateQueries({ queryKey: ['loans'] })
+      qc.invalidateQueries({ queryKey: ['reports'] })
     },
   })
 }
@@ -427,6 +430,12 @@ export const useReviews = (workId: number) =>
 export const searchBorrowers = (q: string) => api.get<BorrowerRow[]>(`/borrowers${qs({ q })}`)
 
 export const createBorrower = (body: { displayName: string; phone: string | null }) => api.post<BorrowerRow>('/borrowers', body)
+
+export const useDueLoans = () =>
+  useQuery({
+    queryKey: ['loans', 'due'],
+    queryFn: () => api.get<{ overdueCount: number; overdue: OpenLoan[]; soonCount: number; soon: OpenLoan[] }>('/loans/due'),
+  })
 
 export const useOpenLoans = (enabled = true) =>
   useQuery({ queryKey: ['loans', 'open'], queryFn: () => api.get<OpenLoan[]>('/loans/open'), enabled })

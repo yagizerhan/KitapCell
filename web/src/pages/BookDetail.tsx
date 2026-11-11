@@ -46,7 +46,7 @@ export function BookDetail() {
 
       <div className="flex flex-wrap items-start gap-10">
         <div className="flex flex-[0_1_260px] flex-col gap-3">
-          <BookCover title={w.title} author={w.authors[0]} size="lg" src={edition?.hasCover ? `${coverUrl(edition.id)}?v=${uploadCover.submittedAt}` : null} />
+          <BookCover title={w.title} author={w.authors[0]} size="lg" src={edition?.hasCover ? `${coverUrl(edition.id, 640)}&v=${uploadCover.submittedAt}` : null} />
           {edition && me.data?.permissions.includes('catalog.write') && (
             <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[10px] border border-line-strong bg-surface text-sm font-medium text-ink hover:bg-subtle">
               {uploadCover.isPending ? 'Yükleniyor…' : edition.hasCover ? 'Kapağı değiştir' : 'Kapak yükle'}

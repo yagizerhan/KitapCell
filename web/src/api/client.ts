@@ -50,7 +50,8 @@ export async function upload(path: string, file: File): Promise<void> {
   }
 }
 
-export const coverUrl = (editionId: number) => `/api/v1/editions/${editionId}/cover`
+/** Kapak adresi; listelerde küçük resim (genişlik 160 / 320 / 640'a yuvarlanır). */
+export const coverUrl = (editionId: number, width: 160 | 320 | 640 = 320) => `/api/v1/editions/${editionId}/cover?w=${width}`
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),

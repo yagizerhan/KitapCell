@@ -48,7 +48,7 @@ export function NotificationItem({ n, onOpen, onDelete, compact = false }: {
   return (
     <div className={`flex items-start gap-3 border-b border-line px-4 py-3 last:border-0 ${n.read ? '' : 'bg-accent-soft/50'}`}>
       {n.coverEditionId && !compact ? (
-        <img src={coverUrl(n.coverEditionId)} alt="" className="h-12 w-8 shrink-0 rounded object-cover" />
+        <img src={coverUrl(n.coverEditionId, 160)} alt="" className="h-12 w-8 shrink-0 rounded object-cover" />
       ) : (
         <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${urgent.has(n.type) ? 'bg-warn-soft text-warn' : 'bg-subtle text-ink-2'}`}>
           <Icon size={16} aria-hidden />

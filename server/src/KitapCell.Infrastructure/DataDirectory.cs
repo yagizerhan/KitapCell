@@ -20,12 +20,14 @@ public sealed class DataDirectory
     public string Avatars => Path.Combine(Root, "avatars");
     public string Keys => Path.Combine(Root, "keys");
     public string Backups => Path.Combine(Root, "backups");
+    /// <summary>İzlenen klasör: buraya konan e-kitaplar kataloğa kendiliğinden eklenir.</summary>
+    public string Import => Path.Combine(Root, "ice-aktar");
     public string LockFile => Path.Combine(Root, "kitapcell.lock");
 
     public DataDirectory(string root)
     {
         Root = Path.GetFullPath(root);
-        foreach (var dir in new[] { Root, Covers, Files, Avatars, Keys, Backups })
+        foreach (var dir in new[] { Root, Covers, Files, Avatars, Keys, Backups, Import })
             Directory.CreateDirectory(dir);
     }
 

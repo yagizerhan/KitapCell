@@ -61,7 +61,7 @@ function ListGrid({ lists }: { lists: BookListSummary[] }) {
             <div className="flex h-[92px] gap-1.5">
               {l.coverEditionIds.length === 0 && <div className="h-full w-full rounded-md bg-subtle" />}
               {l.coverEditionIds.map((c) => (
-                <img key={c} src={coverUrl(c)} alt="" loading="lazy" className="h-full w-[60px] rounded object-cover" />
+                <img key={c} src={coverUrl(c, 160)} alt="" loading="lazy" className="h-full w-[60px] rounded object-cover" />
               ))}
             </div>
             <div className="flex flex-col gap-0.5">
@@ -129,7 +129,7 @@ export function ListDetail() {
             <Card className="flex items-center gap-4 p-3">
               <span className="w-6 text-center text-sm tabular-nums text-muted">{i + 1}</span>
               <Link to="/kitap/$id" params={{ id: String(w.id) }} className="flex min-w-0 flex-1 items-center gap-3 text-ink no-underline">
-                <span className="w-[44px] shrink-0 overflow-hidden rounded"><BookCover title={w.title} size="sm" src={w.coverEditionId ? coverUrl(w.coverEditionId) : null} /></span>
+                <span className="w-[44px] shrink-0 overflow-hidden rounded"><BookCover title={w.title} size="sm" src={w.coverEditionId ? coverUrl(w.coverEditionId, 160) : null} /></span>
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">{w.title}</span>
                   <span className="truncate text-[13px] text-muted">{w.authors.join(', ')}{w.year ? ` · ${w.year}` : ''}</span>

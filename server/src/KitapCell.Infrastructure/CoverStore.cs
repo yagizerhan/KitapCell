@@ -1,5 +1,6 @@
 using KitapCell.Application.Catalog;
 using Microsoft.Extensions.Logging;
+using SkiaSharp;
 
 namespace KitapCell.Infrastructure;
 
@@ -62,6 +63,7 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
         if (!LooksLikeImage(buffer.GetBuffer(), ext)) throw new InvalidDataException("Dosya bir görsel değil.");
 
         foreach (var old in Directory.EnumerateFiles(dir.Covers, $"{editionId}.*")) File.Delete(old);
+        DeleteThumbnails(editionId);
         var relative = Path.Combine("covers", $"{editionId}{ext}");
         await File.WriteAllBytesAsync(dir.Resolve(relative), buffer.ToArray(), ct);
         return relative.Replace('\\', '/');
@@ -72,6 +74,64 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
         if (string.IsNullOrEmpty(relativePath)) return null;
         var full = dir.Resolve(relativePath);
         return File.Exists(full) ? full : null;
+    }
+
+    /// <summary>İzin verilen küçük resim genişlikleri (istenen genişlik en yakın büyüğüne yuvarlanır; disk şişmesin).</summary>
+    public static readonly int[] ThumbnailWidths = [160, 320, 640];
+
+    private static readonly SemaphoreSlim ThumbLock = new(Environment.ProcessorCount);
+
+    public async Task<string?> ThumbnailAsync(int editionId, string? relativePath, int width, CancellationToken ct)
+    {
+        var source = Resolve(relativePath);
+        if (source is null) return null;
+        var w = ThumbnailWidths.FirstOrDefault(x => x >= width, ThumbnailWidths[^1]);
+        var stamp = File.GetLastWriteTimeUtc(source).Ticks;
+        var thumbDir = Path.Combine(dir.Covers, "thumbs");
+        var target = Path.Combine(thumbDir, $"{editionId}-{w}-{stamp:x}.jpg");
+        if (File.Exists(target)) return target;
+
+        await ThumbLock.WaitAsync(ct);
+        try
+        {
+            if (File.Exists(target)) return target;
+            Directory.CreateDirectory(thumbDir);
+            using var original = SKBitmap.Decode(source);
+            if (original is null) return source;
+            if (original.Width <= w) return source; // zaten küçük
+            var h = (int)Math.Round(original.Height * (w / (double)original.Width));
+            using var resized = original.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
+            if (resized is null) return source;
+            using var image = SKImage.FromBitmap(resized);
+            using var data = image.Encode(SKEncodedImageFormat.Jpeg, 82);
+            var temp = target + ".tmp";
+            await using (var fs = File.Create(temp)) data.SaveTo(fs);
+            File.Move(temp, target, overwrite: true);
+            // Aynı kapağın eski sürümlerinin küçük resimleri.
+            foreach (var old in Directory.EnumerateFiles(thumbDir, $"{editionId}-{w}-*.jpg").Where(f => f != target)) TryDelete(old);
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            log.LogWarning(ex, "Küçük resim üretilemedi: {Edition}", editionId);
+            return source;
+        }
+        finally
+        {
+            ThumbLock.Release();
+        }
+    }
+
+    private void DeleteThumbnails(int editionId)
+    {
+        var thumbDir = Path.Combine(dir.Covers, "thumbs");
+        if (!Directory.Exists(thumbDir)) return;
+        foreach (var f in Directory.EnumerateFiles(thumbDir, $"{editionId}-*.jpg")) TryDelete(f);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>Uzantıya değil içeriğin ilk baytlarına bakar.</summary>

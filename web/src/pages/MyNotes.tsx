@@ -38,7 +38,7 @@ export function MyNotes() {
       {groups.map((g) => (
         <section key={g.workId} className="flex flex-col gap-3">
           <Link to="/kitap/$id" params={{ id: String(g.workId) }} className="flex items-center gap-3 text-ink no-underline">
-            <span className="w-[40px] shrink-0 overflow-hidden rounded"><BookCover title={g.title} size="sm" src={g.coverEditionId ? coverUrl(g.coverEditionId) : null} /></span>
+            <span className="w-[40px] shrink-0 overflow-hidden rounded"><BookCover title={g.title} size="sm" src={g.coverEditionId ? coverUrl(g.coverEditionId, 160) : null} /></span>
             <span className="flex flex-col"><span className="font-semibold">{g.title}</span><span className="text-[13px] text-muted">{g.authors.join(', ')}</span></span>
           </Link>
           <div className="flex flex-col gap-2">

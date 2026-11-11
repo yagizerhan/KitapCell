@@ -22,6 +22,30 @@ public sealed class CoverStoreTests : IDisposable
         Assert.Equal(allowed, CoverStore.IsAllowedUrl(url));
 
     [Fact]
+    public async Task Thumbnail_is_small_jpeg_and_is_replaced_with_the_cover()
+    {
+        static MemoryStream Jpeg(SkiaSharp.SKColor color)
+        {
+            using var bmp = new SkiaSharp.SKBitmap(1200, 1800);
+            bmp.Erase(color);
+            using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+            return new MemoryStream(img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray());
+        }
+        var rel = await _sut.SaveAsync(9, Jpeg(SkiaSharp.SKColors.Red), "image/jpeg", CancellationToken.None);
+        var thumb = await _sut.ThumbnailAsync(9, rel, 300, CancellationToken.None);
+        Assert.NotNull(thumb);
+        using (var decoded = SkiaSharp.SKBitmap.Decode(thumb))
+        {
+            Assert.Equal(320, decoded.Width);
+            Assert.Equal(480, decoded.Height);
+        }
+        Assert.Equal(thumb, await _sut.ThumbnailAsync(9, rel, 320, CancellationToken.None));
+
+        await _sut.SaveAsync(9, Jpeg(SkiaSharp.SKColors.Blue), "image/jpeg", CancellationToken.None);
+        Assert.False(File.Exists(thumb));
+    }
+
+    [Fact]
     public async Task Saves_real_png_under_covers_with_relative_path()
     {
         var png = new byte[2048];

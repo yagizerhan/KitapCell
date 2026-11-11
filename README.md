@@ -13,7 +13,9 @@ e-kitaplar (PDF/EPUB okuma, kaldığın yerden devam, OPDS) ve aynı ağdaki her
 | Katalog, ISBN ile ekleme (Open Library → Google Books), kapak, Türkçe arama | ✓ | ✓ |
 | Kopya yönetimi, barkod etiketi yazdırma (Code 128) | ✓ | ✓ |
 | Seri, etiket, yazar sayfası, toplu düzenleme, "bunu okuyanlar şunları da okudu" | ✓ | ✓ |
-| E-kitap okuyucu (PDF.js, foliate-js), cihazlar arası "kaldığın yer", OPDS | ✓ | ✓ |
+| E-kitap okuyucu (EPUB, PDF, MOBI/AZW3, FB2, CBZ), cihazlar arası "kaldığın yer", OPDS, KOReader eşitleme | ✓ | ✓ |
+| E-kitap dosyasından kitap (ad, yazar, seri, konu, kapak dosyanın içinden), izlenen `ice-aktar` klasörü | ✓ | ✓ |
+| Bildirim zili, okuma akışı, takip, beğeni ve yorum, okur profilleri | ✓ | ✓ |
 | Okuyucuda içindekiler, yer imi, renkli vurgu ve not, kitap içinde arama, yazı tipi/satır aralığı/kenar/kaydırma | ✓ | ✓ |
 | Okuma durumu, yarım yıldızlı puan, yorum (gizli / sürpriz bozan), yeniden okuma, elle tarih, sayfa ilerlemesi | ✓ | ✓ |
 | Listeler (herkese açık okuma listeleri), yıllık hedef, okuma istatistikleri ve okuma serisi | ✓ | ✓ |
@@ -49,7 +51,8 @@ build/                          yayın betiği, simge üretici
 installer/                      Inno Setup kurulum betiği
 ```
 
-Bütün veriler (veritabanı, kapaklar, e-kitaplar, anahtarlar, yedekler) tek bir **veri klasöründe** durur;
+Bütün veriler (veritabanı, kapaklar, e-kitaplar, anahtarlar, yedekler) tek bir **veri klasöründe** durur
+(veri klasöründeki `ice-aktar` klasörüne konan e-kitaplar dakikada bir kataloğa eklenir);
 program klasörüne hiçbir şey yazılmaz, kaldırma veriyi silmez.
 
 ## Geliştirme

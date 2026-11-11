@@ -7,6 +7,7 @@ import type { BookMetadata, NewBook } from '../api/types'
 import { BookCover, Button, Card, Field, PageTitle, Pill, inputClass } from '../components/ui'
 import { SeriesTagsFields, splitTags, toIndex } from '../components/SeriesTagsFields'
 import { CameraScan } from '../components/CameraScan'
+import { EbookImportCard } from '../components/EbookImportCard'
 
 type Form = Omit<NewBook, 'authors' | 'categoryId' | 'series' | 'seriesIndex' | 'tags'> & { authors: string; categoryId: number | ''; series: string; seriesIndex: string; tags: string }
 
@@ -92,6 +93,8 @@ export function AddBook() {
         <PageTitle>Kitap ekle</PageTitle>
         <Link to="/kitap-ekle/toplu" className="text-sm">Çok kitap mı var? ISBN listesiyle toplu ekle →</Link>
       </div>
+
+      <EbookImportCard />
 
       <Card className="flex flex-col gap-3 px-6 py-5">
         <h2 className="m-0 text-base font-semibold">1 · ISBN ile bul</h2>

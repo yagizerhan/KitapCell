@@ -106,7 +106,7 @@ export function ActivityCard({ a }: { a: ActivityDto }) {
 
       {a.workId && (
         <Link to="/kitap/$id" params={{ id: String(a.workId) }} className="flex gap-3 rounded-[10px] bg-subtle/60 p-3 text-ink no-underline">
-          <span className="w-[56px] shrink-0 overflow-hidden rounded"><BookCover title={a.title ?? ''} size="sm" src={a.coverEditionId ? coverUrl(a.coverEditionId) : null} /></span>
+          <span className="w-[56px] shrink-0 overflow-hidden rounded"><BookCover title={a.title ?? ''} size="sm" src={a.coverEditionId ? coverUrl(a.coverEditionId, 160) : null} /></span>
           <span className="flex min-w-0 flex-col gap-1">
             <span className="font-serif text-base font-semibold leading-tight">{a.title}</span>
             <span className="text-[13px] text-muted">{a.authors.join(', ')}</span>

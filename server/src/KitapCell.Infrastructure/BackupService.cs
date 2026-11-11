@@ -84,6 +84,8 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
                         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
                         {
                             var rel = Path.GetRelativePath(dir.Root, file).Replace('\\', '/');
+                            // Küçük resimler yeniden üretilebilir; yedeği büyütmesin.
+                            if (rel.StartsWith("covers/thumbs/", StringComparison.Ordinal)) continue;
                             // Kapak ve e-kitaplar zaten sıkıştırılmış; tekrar sıkıştırmak sadece yavaşlatır.
                             zip.CreateEntryFromFile(file, rel, CompressionLevel.NoCompression);
                         }

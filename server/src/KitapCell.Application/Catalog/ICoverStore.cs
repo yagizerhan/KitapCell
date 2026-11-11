@@ -11,4 +11,9 @@ public interface ICoverStore
 
     /// <summary>Göreli yolu tam yola çevirir; dosya yoksa null.</summary>
     string? Resolve(string? relativePath);
+
+    /// <summary>
+    /// Kapağın verilen genişlikte JPEG küçük resmi (ilk istekte üretilip saklanır). Görsel çözülemezse asıl dosya döner.
+    /// </summary>
+    Task<string?> ThumbnailAsync(int editionId, string? relativePath, int width, CancellationToken ct);
 }
