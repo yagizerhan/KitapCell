@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCategories, useCreateCategory, useDeleteCategory, useSaveSettings, useSettings, useUpdateCategory } from '../api/hooks'
@@ -26,7 +27,22 @@ export function Settings() {
       <NetworkSection />
       <BackupSection />
       <AuditSection />
+      <About />
     </div>
+  )
+}
+
+/** Sürüm, lisans ve proje bağlantıları. */
+function About() {
+  const health = useQuery({ queryKey: ['health'], queryFn: async () => (await fetch('/health')).json() as Promise<{ version: string }>, staleTime: Infinity })
+  return (
+    <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-4 text-[13px] text-muted">
+      <span>KitapCell {health.data?.version ?? ''}</span>
+      <span>· Ücretsiz ve açık kaynak (MIT lisansı)</span>
+      <a href="https://github.com/yagizerhan/KitapCell" target="_blank" rel="noreferrer noopener">Proje sayfası</a>
+      <a href="https://github.com/yagizerhan/KitapCell/releases" target="_blank" rel="noreferrer noopener">Yeni sürümler</a>
+      <a href="https://github.com/yagizerhan/KitapCell/issues" target="_blank" rel="noreferrer noopener">Hata bildir</a>
+    </p>
   )
 }
 

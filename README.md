@@ -1,118 +1,197 @@
 # KitapCell
 
-Okul, kurum ve ev kütüphaneleri için kütüphane yönetimi: fiziksel kitaplar (kopya, barkod, ödünç, iade, ayırtma),
-e-kitaplar (PDF/EPUB okuma, kaldığın yerden devam, OPDS) ve aynı ağdaki herkese tarayıcıdan erişim.
+**Okul, kurum ve ev kütüphaneleri için ücretsiz ve açık kaynak kütüphane uygulaması.**
+Basılı kitapların kataloğu ve ödünç masası, e-kitap okuyucu, okuma takibi ve okurların birbirini takip ettiği
+bir okuma akışı tek uygulamada. Kendi bilgisayarında ya da sunucunda çalışır; verilerin sende kalır.
 
-> Durum: **0.2.0, geliştirme sürümü**. Bu depo, bitirme projesi olarak yazılan
-> [KitapCell v1](https://github.com/yagizerhan/KitapCell)'in sıfırdan yeniden yazımıdır.
+- **Ev kütüphanesi:** kitaplarını ve e-kitaplarını topla, okuduklarını puanla, kime ödünç verdiğini unutma,
+  Goodreads geçmişini getir, ailene hesap aç.
+- **Okul ve kurum kütüphanesi:** barkodlu ödünç masası, üye kartları, ayırtma sırası, gecikme bildirimleri,
+  raporlar; öğrenciler kendi telefonundan katalogda arar, ayırtır, okur.
 
-## Neler var
+Aynı Wi-Fi'deki herkes tarayıcıdan bağlanır; telefona ayrıca uygulama kurmak gerekmez.
 
-| | Kurum profili | Kişisel profil |
-|---|---|---|
-| Katalog, ISBN ile ekleme (Open Library → Google Books), kapak, Türkçe arama | ✓ | ✓ |
-| Kopya yönetimi, barkod etiketi yazdırma (Code 128) | ✓ | ✓ |
-| Seri, etiket, yazar sayfası, toplu düzenleme, "bunu okuyanlar şunları da okudu" | ✓ | ✓ |
-| E-kitap okuyucu (EPUB, PDF, MOBI/AZW3, FB2, CBZ), cihazlar arası "kaldığın yer", OPDS, KOReader eşitleme | ✓ | ✓ |
-| E-kitap dosyasından kitap (ad, yazar, seri, konu, kapak dosyanın içinden), izlenen `ice-aktar` klasörü | ✓ | ✓ |
-| Bildirim zili, okuma akışı, takip, beğeni ve yorum, okur profilleri | ✓ | ✓ |
-| Okuyucuda içindekiler, yer imi, renkli vurgu ve not, kitap içinde arama, yazı tipi/satır aralığı/kenar/kaydırma | ✓ | ✓ |
-| Okuma durumu, yarım yıldızlı puan, yorum (gizli / sürpriz bozan), yeniden okuma, elle tarih, sayfa ilerlemesi | ✓ | ✓ |
-| Listeler (herkese açık okuma listeleri), yıllık hedef, okuma istatistikleri ve okuma serisi | ✓ | ✓ |
-| Goodreads / StoryGraph içe aktarma, Goodreads biçiminde dışa aktarma, notları Markdown indirme | ✓ | ✓ |
-| Ödünç masası (barkod okuyucu), iade, gecikme cezası, kayıp kitap, itibar puanı | ✓ | — |
-| Gün sonunda biten iade tarihi, kapalı günler ve tatiller, borç eşiği, ayrı ayırtma sınırı | ✓ | — |
-| Ayırtma sırası, yenileme, üyenin kendi sayfası | ✓ | — |
-| Üyeler, roller, CSV ile toplu ekleme, üye kartı yazdırma | ✓ | aile hesapları |
-| "Kime verdim" (hesabı olmayan birine ödünç) | — | ✓ |
-| Raporlar, gecikenler CSV, denetim günlüğü | ✓ | ✓ |
-| Yedekleme / geri yükleme (günlük otomatik), ağda paylaş + QR | ✓ | ✓ |
+---
 
-## Mimari
+## Özellikler
 
-Tek bir sunucu çekirdeği, üç çalışma biçimi:
+### Katalog
+- ISBN ile ekleme: barkod okuyucu ya da **telefon kamerası**; bilgi ve kapak Open Library / Google Books'tan
+- ISBN listesiyle toplu ekleme, **e-kitap dosyasından kitap** (ad, yazar, seri, konu ve kapak dosyanın içinden)
+- **İzlenen klasör:** veri klasöründeki `ice-aktar` klasörüne bırakılan e-kitaplar dakikada bir kataloğa eklenir
+- Seri ve sırası, etiketler, kategoriler, yazar sayfaları, toplu düzenleme
+- Türkçe harflere duyarsız arama ("kurk" → Kürk Mantolu Madonna), sıralama, filtreler
+- Kopya yönetimi, Code 128 barkod etiketleri, raf sayımı, CSV dışa aktarma
+- "Bunu okuyanlar şunları da okudu", aynı yazarın ve serinin diğer kitapları
 
-| Biçim | Ne için | Nasıl |
-|---|---|---|
-| Masaüstü uygulaması | Kişisel kullanım, tek bilgisayar; "Ağda paylaş" ile aynı Wi-Fi'deki cihazlar | `KitapCell.exe` (tepsi + pencere), kurulumla gelir |
-| Windows servisi | Kütüphane bilgisayarı; oturum açılmasa da çalışır | Kurulumda "Windows servisi olarak kur" |
-| Docker | NAS, VPS, ev sunucusu | `docker compose up -d` |
+### E-kitap okuyucu
+- **EPUB, PDF, MOBI/AZW3, FB2, CBZ (çizgi roman)** tarayıcıda; kurulum gerekmez
+- Kaldığın yer cihazlar arasında eşitlenir; **KOReader** ile de (Kobo, Kindle, PocketBook, Android)
+- İçindekiler, yer imi, beş renkte vurgu ve not, kitap içinde arama, TDK sözlüğünde bak
+- Açık / sepya / koyu tema, yazı tipi, boyut, satır aralığı, kenar boşluğu, sayfa sayfa ya da kaydırarak
+- Bütün notlar tek sayfada, Markdown olarak indirilebilir
+- **OPDS** kataloğu: KOReader, Moon+ Reader, Thorium gibi uygulamalardan doğrudan indirme
 
-```
-server/
-  src/KitapCell.Domain          varlıklar (eser, baskı, kopya, ödünç, ayırtma, üye…)
-  src/KitapCell.Application     iş kuralları (ödünç/iade, ayırtma, yenileme, ceza, itibar, kitaplık)
-  src/KitapCell.Infrastructure  EF Core + SQLite, veri klasörü, yedekleme, meta veri sağlayıcıları
-  src/KitapCell.Server          ASP.NET Core API + OPDS + web arayüzünü sunar
-  src/KitapCell.Desktop         masaüstü kabuğu: WebView2 penceresi + tepsi, sunucuyu alt süreç olarak çalıştırır
-  tests/KitapCell.Tests         xUnit
-web/                            React + TypeScript + Vite + Tailwind (Vitest)
-build/                          yayın betiği, simge üretici
-installer/                      Inno Setup kurulum betiği
-```
+### Okuma takibi
+- Okuyacağım / okuyorum / okudum / bıraktım, yarım yıldızlı puan, yorum (gizli ya da sürpriz uyarılı)
+- Yeniden okumalar, geçmiş okumaları tarihleriyle girme, basılı kitapta "şu sayfadayım"
+- Listeler (herkese açık okuma listeleri dahil), yıllık hedef
+- İstatistikler: aylara göre kitap ve sayfa, türler, yazarlar, okuma süresi, okuma serisi takvimi
+- **Goodreads / StoryGraph'tan içe aktarma**, Goodreads biçiminde dışa aktarma
 
-Bütün veriler (veritabanı, kapaklar, e-kitaplar, anahtarlar, yedekler) tek bir **veri klasöründe** durur
-(veri klasöründeki `ice-aktar` klasörüne konan e-kitaplar dakikada bir kataloğa eklenir);
-program klasörüne hiçbir şey yazılmaz, kaldırma veriyi silmez.
+### Bildirimler ve okuma akışı
+- Bildirim zili: iade yaklaştı, iade geçti, ayırttığın kitap hazır, okuduğun seriden yeni kitap, okumak istediğin kitap rafta
+- Takip ettiğin okurlar başladı, bitirdi, puan verdi, yorum yazdı; beğeni ve yorumlar
+- Her bildirim türü kapatılabilir; herkes kendi etkinliğini gizleyebilir; kütüphane sosyal özellikleri tamamen kapatabilir
 
-## Geliştirme
+### Ödünç (kurum profili)
+- Barkodlu ödünç masası: üye kartı okut, kitapları okut, ver; iade tek okutmayla
+- Ödünç sınırı, süre, yenileme, ayırtma sırası, gecikme cezası, ödenmemiş borç eşiği, kayıp kitap ücreti, itibar puanı
+- İade tarihi gün sonunda biter; kapalı günler ve tatiller atlanır
+- Üyeler, roller ve yetkiler, CSV ile toplu üye, üye kartı yazdırma
+- Raporlar, gecikenler listesi (CSV), denetim günlüğü
 
-Gerekenler: .NET 10 SDK, Node.js 22+.
+### Kişisel profil
+- Ödünç masası yerine kitap sayfasından "Birine verdim / Geri aldım"
+- Aile hesapları
 
-```bash
-# API + derlenmiş arayüz (http://127.0.0.1:5000), örnek kitaplarla; veri ./.data klasöründe
-dotnet run --project server/src/KitapCell.Server
+### Bakım ve gizlilik
+- Günlük otomatik yedek, tek tıkla yedek ve geri yükleme; güncellemeden önce otomatik yedek
+- "Verilerimi indir": kişi hakkında tutulan bütün veriler tek dosyada
+- İnternete sadece ISBN ile kitap bilgisi ararken çıkar; yazı tipleri, simgeler ve okuyucular pakete gömülü
 
-# Arayüz geliştirme (http://127.0.0.1:5173), API isteklerini 5000'e yönlendirir
-cd web && npm install && npm run dev
-```
+---
 
-İlk açılışta kurulum sihirbazı çıkar: profil (kişisel / kurum) seçilir ve yönetici hesabı oluşturulur.
-Varsayılan bir yönetici şifresi yoktur.
+## Kurulum
 
-```bash
-dotnet test                       # sunucu testleri
-cd web && npm test                # web testleri
-cd web && npm run build           # web arayüzünü sunucunun wwwroot klasörüne derler
-dotnet ef migrations add Ad --project server/src/KitapCell.Infrastructure --output-dir Data/Migrations
-```
+### Windows (önerilen)
 
-## Paketleme
+1. [Sürümler](https://github.com/yagizerhan/KitapCell/releases) sayfasından `KitapCell-<sürüm>-setup.exe` dosyasını indir ve çalıştır.
+2. Kurulumda iki seçenek var:
+   - **Masaüstü uygulaması** (varsayılan): KitapCell penceresi ve sistem tepsisi simgesi; bilgisayar açıkken çalışır.
+   - **Windows servisi**: oturum açılmasa da çalışır; kütüphane bilgisayarı için. Ağa açık kurulur ve güvenlik duvarı kuralı eklenir.
+3. İlk açılışta kurulum sihirbazı çıkar: **Kişisel** ya da **Kurum** profilini seç, yönetici hesabını oluştur.
 
-```powershell
-./build/publish.ps1 -Version 0.2.0                 # publish/win-x64: KitapCell.exe + KitapCell.Server.exe (self-contained)
-iscc /DAppVersion=0.2.0 installer/KitapCell.iss    # publish/KitapCell-0.2.0-setup.exe (Inno Setup 6)
-docker build -t kitapcell .                        # sunucu imajı
-```
+Veriler program klasöründe değil, `%LOCALAPPDATA%\KitapCell` (servis: `%ProgramData%\KitapCell`) klasöründedir.
+Kaldırmak verileri silmez; yeni sürümü kurmak güncellemek için yeterlidir.
 
-`v*` etiketi gönderilince GitHub Actions kurulum dosyasını derleyip sürüme ekler (`.github/workflows/ci.yml`).
-
-## Sunucuda çalıştırma
+### Docker (NAS, ev sunucusu, VPS)
 
 ```bash
-docker compose up -d              # http://<sunucu>:8080, veriler kitapcell-data biriminde
+docker compose up -d        # http://<sunucu>:8080, veriler kitapcell-data biriminde
 ```
 
-İnternete açılacaksa önüne HTTPS veren bir ters vekil koyun ve `KitapCell__BehindProxy=true` ayarlayın.
+`compose.yaml` hazır imajı (`ghcr.io/yagizerhan/kitapcell`) kullanır. Kaynaktan derlemek için dosyadaki `build: .` satırını aç.
+İnternete açılacaksa önüne HTTPS veren bir ters vekil (Caddy, nginx, Traefik) koy ve `KitapCell__BehindProxy=true` ayarla.
 
-## E-kitap uygulamaları (OPDS)
+### Kaynaktan
 
-KOReader, Moon+ Reader, Thorium gibi uygulamalara katalog adresi olarak `http://<sunucu>:<port>/opds` ekleyin;
-kullanıcı adı e-posta veya üye numarası, şifre KitapCell şifresi. Ayarlar'da misafir okuma açıksa giriş gerekmez.
+Gerekenler: .NET 10 SDK ve Node.js 22+.
+
+```bash
+cd web && npm ci && npm run build && cd ..
+dotnet run -c Release --project server/src/KitapCell.Server --urls http://0.0.0.0:5000
+```
+
+---
+
+## İlk adımlar
+
+1. **Kitap ekle:** Katalog → Kitap ekle. ISBN'i yaz, barkod okuyucuyla ya da telefon kamerasıyla okut.
+   E-kitapların varsa "E-kitap dosyalarından ekle" ile seç ya da `ice-aktar` klasörüne kopyala.
+2. **Kurum profili:** Üyeler → CSV ile içe aktar (okul listesi: ad soyad, numara, sınıf). Her üyeye geçici şifre üretilir,
+   üye kartlarını yazdırabilirsin. Ayarlar'dan ödünç süresini, sınırları, kapalı günleri ve tatilleri ayarla.
+3. **Kişisel profil:** Kitaplığım → İçe aktar ile Goodreads ya da StoryGraph geçmişini getir.
+4. **Ağda paylaş:** Ayarlar → Ağda paylaş. Aynı Wi-Fi'deki telefonlar gösterilen adresle ya da QR kodla bağlanır;
+   tarayıcı menüsünden "Ana ekrana ekle" ile uygulama gibi açılır.
+
+### E-kitap uygulamaları
+
+| Ne | Nasıl |
+|---|---|
+| **OPDS** (KOReader, Moon+ Reader, Thorium…) | Katalog adresi `http://<sunucu>:<port>/opds`; kullanıcı adı e-posta ya da üye no, şifre KitapCell şifren |
+| **KOReader ilerleme eşitleme** | Kitaplığım → KOReader eşitleme → "Eşitlemeyi aç". KOReader'da: Araçlar → İlerleme eşitleme → Özel sunucu `http://<sunucu>:<port>/kosync`, kullanıcı adı ve verilen eşitleme şifresi |
+| **Goodreads / StoryGraph** | Oradan dışa aktardığın CSV'yi Kitaplığım → İçe aktar ile yükle |
+
+---
 
 ## Ayarlar
 
 | Ayar | Varsayılan | Açıklama |
 |---|---|---|
-| `server.json` (veri klasörü) | `127.0.0.1:5000` | Arayüzden "Ağda paylaş" ve port. Aşağıdaki `Urls` verilmişse yok sayılır |
+| Arayüzden "Ağda paylaş" ve port | `127.0.0.1:5000` | Veri klasöründeki `server.json`; aşağıdaki `Urls` verilmişse yok sayılır |
 | `Urls` / `ASPNETCORE_URLS` / `--urls` | — | Dinlenen adresi dışarıdan sabitler (Docker, servis) |
-| `KitapCell__DataDir` | Windows: `%LOCALAPPDATA%\KitapCell` (servis: `%ProgramData%\KitapCell`), Docker: `/data` | Veri klasörü |
+| `KitapCell__DataDir` | Windows: `%LOCALAPPDATA%\KitapCell`, Docker: `/data` | Veri klasörü |
 | `KitapCell__BehindProxy` | `false` | Ters vekil arkasında `X-Forwarded-*` başlıklarına güven |
+
+Veri klasöründe: `kitapcell.db` (veritabanı), `covers/`, `files/` (e-kitaplar), `backups/`, `ice-aktar/` (izlenen klasör), `keys/` (oturum anahtarları).
+
+## Yedekleme ve güncelleme
+
+- Her gün otomatik yedek alınır, son 7'si saklanır (Ayarlar → Yedekleme). Yedekleri arada bir başka bir diske kopyala.
+- Geri yükleme: Ayarlar → Yedekleme → yedek dosyasını seç; sunucu yeniden başlarken uygulanır, önceki hâli ayrıca saklanır.
+- Güncelleme: yeni sürümü kur (Windows) ya da `docker compose pull && docker compose up -d`. Veritabanı kendiliğinden
+  yükseltilir; önce otomatik yedek alınır.
+
+## Gizlilik
+
+KitapCell kişisel veriyi (üyeler, okuma geçmişi, notlar) sadece kendi veri klasöründe tutar ve hiçbir yere göndermez.
+Dışarıya giden tek istek, kitap eklerken ISBN ile Open Library / Google Books sorgusudur (sadece ISBN gider).
+Okurlar etkinliklerini gizleyebilir, bildirimleri kapatabilir ve bütün verilerini indirebilir.
+Okulda kullanılacaksa öğrencilerin okuma etkinliğinin görünürlüğünü Ayarlar → Sosyal'den belirle.
 
 ## Güvenlik
 
-- Varsayılan şifre yok; üyelere rastgele geçici şifre, ilk girişte değiştirme zorunlu
-- Rol/şifre değişince oturumlar düşer (güvenlik damgası); girişte hız sınırı
-- Çerez SameSite=Lax + değiştiren isteklerde `X-KitapCell` başlığı (CSRF); CSP ve diğer güvenlik başlıkları
-- Kapak indirme sadece bilinen kapak sunucularından (SSRF); yüklenen dosyanın türü içeriğinden anlaşılır
-- Önemli işlemler ve hatalı girişler denetim günlüğünde; yedeklerde oturum anahtarları yoktur
+Bkz. [SECURITY.md](SECURITY.md). Özetle: varsayılan şifre yok, geçici şifreler ilk girişte değiştirilir, CSRF ve CSP korumaları,
+girişte hız sınırı, rol ya da şifre değişince oturumlar düşer, önemli işlemler denetim günlüğünde. İnternete açarken HTTPS kullan.
+
+---
+
+## Geliştirme
+
+```
+server/
+  src/KitapCell.Domain          varlıklar (eser, baskı, kopya, ödünç, ayırtma, üye, okuma, etkinlik…)
+  src/KitapCell.Application     iş kuralları (ödünç, ayırtma, okuma takibi, içe aktarma, bildirim, akış)
+  src/KitapCell.Infrastructure  EF Core + SQLite, veri klasörü, yedekleme, kapaklar, e-kitap bilgisi, izlenen klasör
+  src/KitapCell.Server          ASP.NET Core API + OPDS + KOReader eşitleme + web arayüzünü sunar
+  src/KitapCell.Desktop         masaüstü kabuğu: WebView2 penceresi + tepsi, sunucuyu alt süreç olarak çalıştırır
+  tests/KitapCell.Tests         xUnit (birim ve uçtan uca API testleri)
+web/                            React + TypeScript + Vite + Tailwind (Vitest)
+build/                          yayın betiği, simge üretici
+installer/                      Inno Setup kurulum betiği
+```
+
+```bash
+dotnet run --project server/src/KitapCell.Server   # http://127.0.0.1:5000, örnek veriyle (Development)
+cd web && npm install && npm run dev               # http://127.0.0.1:5173, API'yi 5000'e yönlendirir
+dotnet test                                        # sunucu testleri
+cd web && npx tsc -b && npm run lint && npm test   # web denetimleri
+```
+
+Paketleme:
+
+```powershell
+./build/publish.ps1 -Version 1.0.0                 # publish/win-x64: KitapCell.exe + KitapCell.Server.exe (self-contained)
+iscc /DAppVersion=1.0.0 installer/KitapCell.iss    # publish/KitapCell-1.0.0-setup.exe (Inno Setup 6)
+docker build -t kitapcell .                        # sunucu imajı
+```
+
+`v*` etiketi gönderilince GitHub Actions Windows kurulum dosyasını sürüme ekler ve Docker imajını yayınlar.
+Katkı için [CONTRIBUTING.md](CONTRIBUTING.md), değişiklikler için [CHANGELOG.md](CHANGELOG.md).
+
+## Lisans
+
+[MIT](LICENSE). Kullanılan açık kaynak bileşenler: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+KitapCell, bitirme projesi olarak yazılan [KitapCell v1](https://github.com/yagizerhan/KitapCell-v1)'in sıfırdan yeniden yazımıdır.
+
+---
+
+## In English
+
+KitapCell is a free, open-source (MIT) library app for homes, schools and small institutions: a catalog with ISBN and
+e-book import, a barcode circulation desk with holds and overdue notices, an in-browser reader for EPUB, PDF, MOBI/AZW3,
+FB2 and CBZ with highlights and notes, KOReader progress sync and OPDS, reading tracking with Goodreads/StoryGraph import,
+and a reading feed with follows, likes and comments. It runs on your own computer (Windows installer) or server (Docker),
+keeps all data local, and is used from any browser on the local network. The user interface is in Turkish.

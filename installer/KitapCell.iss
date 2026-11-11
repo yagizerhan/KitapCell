@@ -1,5 +1,5 @@
 ; KitapCell Windows kurulumu (Inno Setup 6).
-; Önce:  ./build/publish.ps1 -Version 0.2.0     Sonra:  iscc /DAppVersion=0.2.0 installer/KitapCell.iss
+; Önce:  ./build/publish.ps1 -Version 1.0.0     Sonra:  iscc /DAppVersion=1.0.0 installer/KitapCell.iss
 ;
 ; İki kurulum biçimi:
 ;  - Masaüstü (varsayılan): KitapCell.exe tepside çalışır, veri %LOCALAPPDATA%\KitapCell
@@ -8,7 +8,7 @@
 ; Veriler program klasöründe değildir; kaldırma veriyi silmez.
 
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "1.0.0"
 #endif
 
 [Setup]
@@ -16,6 +16,10 @@ AppId={{7C1B5E3A-4F2D-4C8B-9E61-2A9F3D5B7C10}
 AppName=KitapCell
 AppVersion={#AppVersion}
 AppPublisher=Yağız Erhan Tan
+AppPublisherURL=https://github.com/yagizerhan/KitapCell
+AppSupportURL=https://github.com/yagizerhan/KitapCell/issues
+AppUpdatesURL=https://github.com/yagizerhan/KitapCell/releases
+LicenseFile=..\LICENSE
 DefaultDirName={autopf}\KitapCell
 DefaultGroupName=KitapCell
 OutputDir=..\publish
