@@ -1,14 +1,20 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from '@tanstack/react-router'
-import { Library } from 'lucide-react'
-import { useLogin, useSetupStatus } from '../api/hooks'
+import { useBranding, useLogin, useSetupStatus } from '../api/hooks'
+import { BrandMark } from '../components/BrandMark'
+import { applyAccent } from '../components/theme'
 import { Button, Field, inputClass } from '../components/ui'
 
 export function Login() {
   const setup = useSetupStatus()
+  const branding = useBranding()
   const login = useLogin()
   const navigate = useNavigate()
   const [form, setForm] = useState({ login: '', password: '', remember: true })
+
+  useEffect(() => {
+    if (branding.data?.accent) applyAccent(branding.data.accent)
+  }, [branding.data?.accent])
 
   if (setup.data && !setup.data.isConfigured) return <Navigate to="/kurulum" />
 
@@ -27,10 +33,10 @@ export function Login() {
       <div className="flex flex-[1_1_420px] items-center justify-center px-6 py-12">
         <div className="flex w-full max-w-[380px] flex-col gap-6">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-[10px] bg-accent text-white"><Library size={22} aria-hidden /></span>
+            <BrandMark hasLogo={branding.data?.hasLogo} logoStamp={branding.data?.logoStamp} size={40} />
             <span className="flex flex-col leading-tight">
               <span className="text-lg font-bold">KitapCell</span>
-              <span className="text-[13px] text-muted">{setup.data?.libraryName}</span>
+              <span className="text-[13px] text-muted">{branding.data?.libraryName ?? setup.data?.libraryName}</span>
             </span>
           </div>
           <div>

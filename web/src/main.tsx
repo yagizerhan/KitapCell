@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { ApiError } from './api/client'
-import { applyTheme, getTheme } from './components/theme'
+import { applyAccent, applyFontSizePref, applyTheme, getAccent, getFontSizePref, getTheme } from './components/theme'
 import { router } from './router'
 // Fontlar pakete gömülü: internetsiz ağda da çalışır, dışarıya (Google) istek gitmez.
 import '@fontsource-variable/inter'
@@ -13,6 +13,8 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 
 applyTheme(getTheme())
+applyAccent(getAccent())
+applyFontSizePref(getFontSizePref())
 
 const queryClient = new QueryClient({
   defaultOptions: {

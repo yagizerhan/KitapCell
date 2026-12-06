@@ -26,19 +26,39 @@ public sealed class CoverStore(DataDirectory dir, HttpClient http, ILogger<Cover
         && AllowedHosts.Any(h => u.Host.Equals(h, StringComparison.OrdinalIgnoreCase)
                                  || u.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase));
 
+    private const int MaxRedirects = 3;
+
     public async Task<string?> DownloadAsync(int editionId, string url, CancellationToken ct)
     {
         if (!IsAllowedUrl(url)) return null;
         try
         {
-            using var res = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!res.IsSuccessStatusCode) return null;
-            var type = res.Content.Headers.ContentType?.MediaType ?? "";
-            if (res.Content.Headers.ContentLength is > MaxBytes) return null;
-            await using var stream = await res.Content.ReadAsStreamAsync(ct);
-            return await SaveAsync(editionId, stream, type, ct);
+            var current = new Uri(url, UriKind.Absolute);
+            for (var hop = 0; hop <= MaxRedirects; hop++)
+            {
+                using var res = await http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct);
+                var code = (int)res.StatusCode;
+                if (code is 301 or 302 or 303 or 307 or 308 && res.Headers.Location is { } location)
+                {
+                    var next = new Uri(current, location);
+                    if (!IsAllowedUrl(next.ToString()))
+                    {
+                        log.LogWarning("Kapak indirme yönlendirmesi engellendi: {From} -> {To}", current, next);
+                        return null;
+                    }
+                    current = next;
+                    continue;
+                }
+                if (!res.IsSuccessStatusCode) return null;
+                var type = res.Content.Headers.ContentType?.MediaType ?? "";
+                if (res.Content.Headers.ContentLength is > MaxBytes) return null;
+                await using var stream = await res.Content.ReadAsStreamAsync(ct);
+                return await SaveAsync(editionId, stream, type, ct);
+            }
+            log.LogWarning("Kapak indirmede çok fazla yönlendirme: {Url}", url);
+            return null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or UriFormatException)
         {
             log.LogWarning(ex, "Kapak indirilemedi: {Url}", url);
             return null;

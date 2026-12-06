@@ -86,6 +86,59 @@ public sealed class CoverStoreTests : IDisposable
             _sut.SaveAsync(1, new MemoryStream(new byte[2048]), "image/svg+xml", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Blocks_redirect_to_disallowed_or_internal_host()
+    {
+        var handler = new StubHandler(req =>
+        {
+            if (req.RequestUri!.Host == "covers.openlibrary.org")
+            {
+                var res = new HttpResponseMessage(System.Net.HttpStatusCode.Redirect);
+                res.Headers.Location = new Uri("https://127.0.0.1/secret.jpg");
+                return res;
+            }
+            throw new InvalidOperationException("Yönlendirilen yasak adrese istek gitmemeliydi!");
+        });
+        var store = new CoverStore(new DataDirectory(_root), new HttpClient(handler), NullLogger<CoverStore>.Instance);
+        Assert.Null(await store.DownloadAsync(50, "https://covers.openlibrary.org/b/id/1-L.jpg", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Allows_redirect_between_allowed_cover_hosts()
+    {
+        byte[] jpeg;
+        using (var bmp = new SkiaSharp.SKBitmap(400, 600))
+        {
+            using var canvas = new SkiaSharp.SKCanvas(bmp);
+            canvas.Clear(SkiaSharp.SKColors.Navy);
+            using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.Gold };
+            for (var i = 0; i < 40; i++) canvas.DrawRect(i * 10, i * 15, 20, 20, paint);
+            using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+            jpeg = img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray();
+        }
+        var handler = new StubHandler(req =>
+        {
+            if (req.RequestUri!.Host == "covers.openlibrary.org")
+            {
+                var res = new HttpResponseMessage(System.Net.HttpStatusCode.Found);
+                res.Headers.Location = new Uri("https://books.googleusercontent.com/ok.jpg");
+                return res;
+            }
+            var ok = new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) };
+            ok.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+            return ok;
+        });
+        var store = new CoverStore(new DataDirectory(_root), new HttpClient(handler), NullLogger<CoverStore>.Instance);
+        var saved = await store.DownloadAsync(51, "https://covers.openlibrary.org/b/id/1-L.jpg", CancellationToken.None);
+        Assert.Equal("covers/51.jpg", saved);
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> fn) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(fn(request));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }

@@ -1,7 +1,8 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
-import { ArrowLeft, BookOpenText, Pencil, Plus, Printer, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, BookOpenText, Check, Download, Pencil, Plus, Printer, Trash2, Upload } from 'lucide-react'
 import { coverUrl } from '../api/client'
+import { isBookOffline, isOfflineSupported, removeBookOffline, saveBookOffline } from '../lib/offlineBooks'
 import { useAddCopies, useCancelMyHold, usePlaceMyHold, useDeleteCopy, useDeleteFile, useMe, useUpdateCopy, useUploadCover, useUploadFile, useWork } from '../api/hooks'
 import type { CopyDto, CopyStatus, WorkDetail } from '../api/types'
 import { BookCover, Button, Card, Pill, inputClass } from '../components/ui'
@@ -141,7 +142,38 @@ function DigitalFiles({ work, canWrite, canDelete }: { work: WorkDetail; canWrit
   const del = useDeleteFile(work.id)
   const files = work.editions.flatMap((e) => e.files)
   const edition = work.editions[0]
+  const coverEditionId = work.editions.find((e) => e.hasCover)?.id ?? null
+  const offlineCapable = isOfflineSupported()
+  const [offlineIds, setOfflineIds] = useState<Record<number, boolean>>(() => {
+    const map: Record<number, boolean> = {}
+    for (const f of files) if (isBookOffline(f.id)) map[f.id] = true
+    return map
+  })
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [offlineError, setOfflineError] = useState<string | null>(null)
+
   if (files.length === 0 && !canWrite) return null
+
+  const toggleOffline = async (f: { id: number; format: WorkDetail['editions'][0]['files'][0]['format']; sizeBytes: number }) => {
+    setOfflineError(null)
+    setBusyId(f.id)
+    try {
+      if (offlineIds[f.id]) {
+        await removeBookOffline(f.id)
+        setOfflineIds((m) => ({ ...m, [f.id]: false }))
+      } else {
+        await saveBookOffline({
+          fileId: f.id, workId: work.id, title: work.title, authors: work.authors,
+          format: f.format, sizeBytes: f.sizeBytes, coverEditionId,
+        })
+        setOfflineIds((m) => ({ ...m, [f.id]: true }))
+      }
+    } catch (e) {
+      setOfflineError(e instanceof Error ? e.message : 'Çevrimdışı işlem başarısız.')
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   return (
     <Card className="flex flex-col gap-3 px-5 py-4">
@@ -165,26 +197,41 @@ function DigitalFiles({ work, canWrite, canDelete }: { work: WorkDetail; canWrit
         )}
       </div>
       {upload.isError && <p role="alert" className="m-0 text-sm text-warn">{upload.error.message}</p>}
+      {offlineError && <p role="alert" className="m-0 text-sm text-warn">{offlineError}</p>}
       {files.length === 0 ? (
         <p className="m-0 text-sm text-muted">Bu kitabın dijital kopyası yok.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {files.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-3">
-              <Link to="/oku/$fileId" params={{ fileId: String(f.id) }}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-white no-underline">
-                <BookOpenText size={18} aria-hidden />Oku
-              </Link>
-              <span className="text-sm text-ink-2">{formatNames[f.format]} · {sizeFmt(f.sizeBytes)}</span>
-              {canDelete && (
-                <button type="button" aria-label="Dosyayı sil"
-                  onClick={() => { if (confirm('Dijital dosya silinsin mi? Okuma ilerlemeleri de silinir.')) del.mutate(f.id) }}
-                  className="ml-auto flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-subtle">
-                  <Trash2 size={16} aria-hidden />
-                </button>
-              )}
-            </li>
-          ))}
+          {files.map((f) => {
+            const saved = !!offlineIds[f.id]
+            return (
+              <li key={f.id} className="flex flex-wrap items-center gap-3">
+                <Link to="/oku/$fileId" params={{ fileId: String(f.id) }}
+                  className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-white no-underline">
+                  <BookOpenText size={18} aria-hidden />Oku
+                </Link>
+                <span className="text-sm text-ink-2">{formatNames[f.format]} · {sizeFmt(f.sizeBytes)}</span>
+                {offlineCapable && (
+                  <button
+                    type="button"
+                    disabled={busyId === f.id}
+                    onClick={() => void toggleOffline(f)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-[10px] border px-3 text-xs font-medium ${saved ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line-strong bg-surface text-ink hover:bg-subtle'}`}
+                  >
+                    {saved ? <Check size={14} aria-hidden /> : <Download size={14} aria-hidden />}
+                    {busyId === f.id ? 'Kaydediliyor…' : saved ? 'Cihazda kayıtlı · Kaldır' : 'Çevrimdışı kaydet'}
+                  </button>
+                )}
+                {canDelete && (
+                  <button type="button" aria-label="Dosyayı sil"
+                    onClick={() => { if (confirm('Dijital dosya silinsin mi? Okuma ilerlemeleri de silinir.')) del.mutate(f.id) }}
+                    className="ml-auto flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-subtle">
+                    <Trash2 size={16} aria-hidden />
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
     </Card>

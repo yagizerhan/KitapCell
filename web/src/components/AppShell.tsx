@@ -1,41 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, Outlet } from '@tanstack/react-router'
-import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Highlighter, Home, Library, ListChecks, LogOut, Menu, Moon, PieChart, Repeat, Rss, Settings, Sun, User, Users, X } from 'lucide-react'
+import { BarChart3, BookMarked, BookOpen, ClipboardCheck, Globe, Highlighter, Home, ListChecks, LogOut, Menu, Moon, PieChart, Repeat, Rss, Settings, SlidersHorizontal, Sun, User, Users, X } from 'lucide-react'
 import { NotificationBell } from './NotificationBell'
+import { BrandMark } from './BrandMark'
 import { ApiError } from '../api/client'
-import { useLogout, useMe, useSetupStatus } from '../api/hooks'
+import { useBranding, useLogout, useMe, useSetupStatus } from '../api/hooks'
 import { ChangePassword } from '../pages/ChangePassword'
 import { roleLabels } from './labels'
-import { applyTheme, getTheme, type Theme } from './theme'
+import { applyAccent, applyTheme, getTheme, hasUserAccentOverride, type Theme } from './theme'
 
 const nav = [
   { to: '/', label: 'Ana sayfa', icon: Home, perm: 'reports.read' },
   { to: '/katalog', label: 'Katalog', icon: BookOpen, perm: 'catalog.read' },
   { to: '/kitapligim', label: 'Kitaplığım', icon: BookMarked, perm: null },
   { to: '/akis', label: 'Akış', icon: Rss, perm: null },
+  { to: '/aglar', label: 'Ortak ağlar', icon: Globe, perm: null },
   { to: '/listeler', label: 'Listeler', icon: ListChecks, perm: null },
   { to: '/istatistik', label: 'İstatistiklerim', icon: PieChart, perm: null },
   { to: '/notlarim', label: 'Notlarım', icon: Highlighter, perm: null },
+  { to: '/tercihler', label: 'Ayarlar', icon: SlidersHorizontal, perm: null },
   { to: '/odunc', label: 'Ödünç masası', icon: Repeat, perm: 'circulation.desk' },
   { to: '/uyeler', label: 'Üyeler', icon: Users, perm: 'members.read' },
   { to: '/sayim', label: 'Raf sayımı', icon: ClipboardCheck, perm: 'catalog.write' },
   { to: '/raporlar', label: 'Raporlar', icon: BarChart3, perm: 'reports.read' },
-  { to: '/ayarlar', label: 'Ayarlar', icon: Settings, perm: 'settings.write' },
+  { to: '/ayarlar', label: 'Kütüphane ayarları', icon: Settings, perm: 'settings.write' },
   { to: '/hesabim', label: 'Hesabım', icon: User, perm: null },
 ] as const
 
 export function AppShell() {
   const setup = useSetupStatus()
   const me = useMe()
+  const branding = useBranding()
   const logout = useLogout()
   const [theme, setTheme] = useState<Theme>(getTheme)
   const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (me.data?.accent && !hasUserAccentOverride()) applyAccent(me.data.accent)
+  }, [me.data?.accent])
 
   if (setup.data && !setup.data.isConfigured) return <Navigate to="/kurulum" />
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/giris" />
   if (!me.data) return <div className="p-8 text-muted">Yükleniyor…</div>
 
   const user = me.data
+  const hasLogo = branding.data?.hasLogo ?? user.hasLogo
+  const logoStamp = branding.data?.logoStamp
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     applyTheme(next)
@@ -47,7 +57,7 @@ export function AppShell() {
       {/* Telefonda: ince üst çubuk + açılır menü */}
       <div className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 md:hidden">
         <Link to="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 text-ink no-underline">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white"><Library size={18} aria-hidden /></span>
+          <BrandMark hasLogo={hasLogo} logoStamp={logoStamp} />
           <span className="text-base font-bold">KitapCell</span>
         </Link>
         <span className="ml-auto"><NotificationBell /></span>
@@ -59,9 +69,7 @@ export function AppShell() {
       <nav id="ana-menu" aria-label="Ana menü"
         className={`${menuOpen ? 'flex' : 'hidden'} relative flex-col gap-1 border-b border-line bg-surface px-3.5 py-3 md:sticky md:top-0 md:flex md:h-screen md:w-[240px] md:shrink-0 md:border-r md:border-b-0 md:py-5`}>
         <Link to="/" className="mb-3 hidden items-center gap-2.5 px-2.5 pb-2 text-ink no-underline md:flex">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-white">
-            <Library size={18} aria-hidden />
-          </span>
+          <BrandMark hasLogo={hasLogo} logoStamp={logoStamp} />
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-base font-bold">KitapCell</span>
             <span className="truncate text-xs text-muted">{user.libraryName}</span>

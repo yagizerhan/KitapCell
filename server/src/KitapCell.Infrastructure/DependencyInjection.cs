@@ -30,6 +30,9 @@ public static class DependencyInjection
         services.AddScoped<KitapCell.Application.Reading.LibraryImportService>();
         services.AddScoped<KitapCell.Application.Social.NotificationService>();
         services.AddScoped<KitapCell.Application.Social.ActivityService>();
+        services.AddMemoryCache();
+        services.AddSingleton<IUserStampCache, UserStampCache>();
+        services.AddSingleton<BrandingStore>();
         services.AddSingleton<FileStore>();
         services.AddSingleton<BackupService>();
         services.AddHostedService<AutoBackupService>();
@@ -38,14 +41,36 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<MetadataLookup>();
 
+        var version = typeof(DependencyInjection).Assembly.GetName().Version?.ToString(3) ?? "1.1.0";
         void ConfigureClient(HttpClient c)
         {
             c.Timeout = TimeSpan.FromSeconds(8);
-            c.DefaultRequestHeaders.UserAgent.ParseAdd("KitapCell/0.1 (+https://github.com/yagizerhan/KitapCell)");
+            c.DefaultRequestHeaders.UserAgent.ParseAdd($"KitapCell/{version} (+https://github.com/yagizerhan/KitapCell)");
         }
         services.AddHttpClient<OpenLibraryProvider>(ConfigureClient);
         services.AddHttpClient<GoogleBooksProvider>(ConfigureClient);
-        services.AddHttpClient<ICoverStore, CoverStore>(ConfigureClient);
+        services.AddHttpClient<ICoverStore, CoverStore>(ConfigureClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient("webhook", c =>
+            {
+                c.Timeout = TimeSpan.FromSeconds(10);
+                c.DefaultRequestHeaders.UserAgent.ParseAdd($"KitapCell/{version} (+https://github.com/yagizerhan/KitapCell)");
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient(P2p.P2pSyncService.HttpClientName, c =>
+            {
+                c.Timeout = TimeSpan.FromSeconds(30);
+                c.DefaultRequestHeaders.UserAgent.ParseAdd($"KitapCell/{version} (+https://github.com/yagizerhan/KitapCell)");
+            });
+        services.AddSingleton<P2p.P2pRelayHub>();
+        services.AddSingleton<P2p.IRelayWebSocketConnector, P2p.DefaultRelayWebSocketConnector>();
+        services.AddSingleton<P2p.P2pRelayManager>();
+        services.AddHostedService(sp => sp.GetRequiredService<P2p.P2pRelayManager>());
+        services.AddScoped<P2p.P2pSyncService>();
+        services.AddHostedService<P2p.LanDiscoveryService>();
+        services.AddHostedService<P2p.P2pBackgroundSyncService>();
+        services.AddSingleton<ExternalNotificationDispatcher>();
+        services.AddSingleton<KitapCell.Application.Social.IExternalNotificationDispatcher>(sp => sp.GetRequiredService<ExternalNotificationDispatcher>());
         services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<OpenLibraryProvider>());
         services.AddScoped<IMetadataProvider>(sp => sp.GetRequiredService<GoogleBooksProvider>());
         services.AddScoped<SettingsStore>();

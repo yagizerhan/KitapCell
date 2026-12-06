@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KitapCell.Server.Endpoints;
 
-public sealed record SetupStatus(bool IsConfigured, LibraryProfile? Profile, string? LibraryName);
+public sealed record SetupStatus(bool IsConfigured, LibraryProfile? Profile, string? LibraryName, string Accent = "blue", bool HasLogo = false);
 
 public sealed record SetupRequest(
     LibraryProfile Profile, string LibraryName, string AdminName, string AdminEmail, string AdminPassword);
@@ -17,13 +17,15 @@ public static class SetupEndpoints
     {
         var g = api.MapGroup("/setup").WithTags("Kurulum");
 
-        g.MapGet("/status", async (KitapCellDbContext db, SettingsStore settings) =>
+        g.MapGet("/status", async (KitapCellDbContext db, SettingsStore settings, BrandingStore branding) =>
         {
             var configured = await db.Users.AnyAsync(u => u.Role == Roles.Admin);
             return new SetupStatus(
                 configured,
                 configured ? await settings.GetAsync(SettingsStore.ProfileKey, LibraryProfile.Institution) : null,
-                configured ? await settings.GetAsync<string?>(SettingsStore.NameKey, null) : null);
+                configured ? await settings.GetAsync<string?>(SettingsStore.NameKey, null) : null,
+                configured ? BrandingStore.NormalizeAccent(await settings.GetAsync(SettingsStore.AccentKey, "blue")) : "blue",
+                configured && branding.HasLogo);
         });
 
         // İlk kurulum: varsayılan "admin / 123" yok, yönetici hesabını kullanıcı kendisi oluşturur.
@@ -38,6 +40,7 @@ public static class SetupEndpoints
             if (string.IsNullOrWhiteSpace(req.AdminName)) errors["adminName"] = ["Ad gerekli."];
             if (!req.AdminEmail.Contains('@')) errors["adminEmail"] = ["Geçerli bir e-posta girin."];
             if (req.AdminPassword.Length < 8) errors["adminPassword"] = ["Şifre en az 8 karakter olmalı."];
+            else if (req.AdminPassword.Length > AuthEndpoints.MaxPasswordLength) errors["adminPassword"] = [$"Şifre en fazla {AuthEndpoints.MaxPasswordLength} karakter olabilir."];
             if (errors.Count > 0) return Results.ValidationProblem(errors, title: "Bilgileri kontrol edin.");
 
             var admin = new User

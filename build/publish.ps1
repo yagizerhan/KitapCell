@@ -1,11 +1,11 @@
-<#
+﻿<#
   Windows paketi: web arayüzünü derler, sunucuyu ve masaüstü kabuğunu kendi .NET'iyle (self-contained)
   aynı klasöre yayınlar. Çıktı: publish/win-x64  (Inno Setup bunu paketler: installer/KitapCell.iss)
 
-  Kullanım:  ./build/publish.ps1 [-Version 1.0.0] [-SkipWeb]
+  Kullanım:  ./build/publish.ps1 [-Version 1.2.0] [-SkipWeb]
 #>
 param(
-  [string]$Version = "1.0.0",
+  [string]$Version = "1.2.0",
   [switch]$SkipWeb
 )
 $ErrorActionPreference = "Stop"

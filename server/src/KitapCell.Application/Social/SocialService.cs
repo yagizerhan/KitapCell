@@ -6,7 +6,7 @@ namespace KitapCell.Application.Social;
 public sealed class SocialException(string message) : Exception(message);
 
 /// <summary>Bildirim yazma: susturulan türler atlanır, aynı anahtarlı bildirim ikinci kez yazılmaz.</summary>
-public sealed class NotificationService(IAppDbContext db, TimeProvider clock)
+public sealed class NotificationService(IAppDbContext db, TimeProvider clock, IExternalNotificationDispatcher? external = null)
 {
     public const int MaxPerUser = 500;
 
@@ -115,6 +115,7 @@ public sealed class NotificationService(IAppDbContext db, TimeProvider clock)
             .ToDictionaryAsync(u => u.Id, u => u.MutedNotifications, ct);
         var created = clock.GetUtcNow();
         var added = 0;
+        var sent = new List<Pending>();
         foreach (var p in fresh)
         {
             if (muted.TryGetValue(p.UserId, out var m) && IsMuted(m, p.Type)) continue;
@@ -123,9 +124,24 @@ public sealed class NotificationService(IAppDbContext db, TimeProvider clock)
                 UserId = p.UserId, Type = p.Type, Text = p.Text.Length > 500 ? p.Text[..500] : p.Text, Link = p.Link,
                 WorkId = p.WorkId, Key = p.Key, CreatedAt = created
             });
+            sent.Add(p);
             added++;
         }
         await db.SaveChangesAsync(ct);
+
+        if (external is not null && sent.Count > 0)
+        {
+            var sentIds = sent.Select(s => s.UserId).Distinct().ToList();
+            var users = await db.Users.AsNoTracking().Where(u => sentIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => new { u.Email, u.DisplayName }, ct);
+            var dispatchItems = sent.Select(s =>
+            {
+                users.TryGetValue(s.UserId, out var u);
+                return new ExternalDispatchItem(s.UserId, u?.Email, u?.DisplayName ?? "", s.Type, s.Text, s.Link);
+            }).ToList();
+            try { await external.DispatchAsync(dispatchItems, ct); }
+            catch { /* Dış kanal hatası bildirim taramasını bozmasın */ }
+        }
         return added;
     }
 

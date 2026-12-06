@@ -40,6 +40,35 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
     public DbSet<ActivityComment> ActivityComments => Set<ActivityComment>();
     public DbSet<Follow> Follows => Set<Follow>();
     public DbSet<KosyncProgress> KosyncProgress => Set<KosyncProgress>();
+    public DbSet<UserP2pProfile> UserP2pProfiles => Set<UserP2pProfile>();
+    public DbSet<SharedSpace> SharedSpaces => Set<SharedSpace>();
+    public DbSet<SpaceInvite> SpaceInvites => Set<SpaceInvite>();
+    public DbSet<SpacePeer> SpacePeers => Set<SpacePeer>();
+    public DbSet<SharedSpaceBook> SharedSpaceBooks => Set<SharedSpaceBook>();
+    public DbSet<SharedSpaceMember> SharedSpaceMembers => Set<SharedSpaceMember>();
+    public DbSet<SharedSpaceSocialEntry> SharedSpaceSocialEntries => Set<SharedSpaceSocialEntry>();
+
+    public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            await action(cancellationToken);
+            return;
+        }
+        await using var tx = await Database.BeginTransactionAsync(cancellationToken);
+        await action(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+    }
+
+    public async Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)
+    {
+        if (Database.CurrentTransaction is not null)
+            return await action(cancellationToken);
+        await using var tx = await Database.BeginTransactionAsync(cancellationToken);
+        var result = await action(cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        return result;
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -300,6 +329,90 @@ public sealed class KitapCellDbContext(DbContextOptions<KitapCellDbContext> opti
             e.HasOne(x => x.DigitalFile).WithMany().HasForeignKey(x => x.DigitalFileId);
             e.Property(x => x.Locator).HasMaxLength(2000);
             e.HasIndex(x => new { x.UserId, x.UpdatedAt });
+        });
+
+        b.Entity<UserP2pProfile>(e =>
+        {
+            e.HasKey(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.PublicKey).HasMaxLength(300);
+            e.Property(x => x.Fingerprint).HasMaxLength(32);
+            e.Property(x => x.DisplayName).HasMaxLength(120);
+            e.Property(x => x.Bio).HasMaxLength(500);
+            e.HasIndex(x => x.PublicKey).IsUnique();
+        });
+
+        b.Entity<SharedSpace>(e =>
+        {
+            e.Property(x => x.SpaceKey).HasMaxLength(300);
+            e.Property(x => x.TopicHash).HasMaxLength(128);
+            e.Property(x => x.Name).HasMaxLength(160);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.HasIndex(x => x.TopicHash).IsUnique();
+            e.HasIndex(x => x.SpaceKey);
+        });
+
+        b.Entity<SpaceInvite>(e =>
+        {
+            e.Property(x => x.Label).HasMaxLength(160);
+            e.HasIndex(x => x.SharedSpaceId);
+            e.HasOne(x => x.SharedSpace).WithMany(s => s.Invites).HasForeignKey(x => x.SharedSpaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SpacePeer>(e =>
+        {
+            e.Property(x => x.NodeId).HasMaxLength(128);
+            e.Property(x => x.DisplayName).HasMaxLength(160);
+            e.Property(x => x.EndpointUrl).HasMaxLength(500);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasIndex(x => new { x.SharedSpaceId, x.EndpointUrl }).IsUnique();
+            e.HasOne(x => x.SharedSpace).WithMany(s => s.Peers).HasForeignKey(x => x.SharedSpaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SharedSpaceBook>(e =>
+        {
+            e.Property(x => x.BookUid).HasMaxLength(80);
+            e.Property(x => x.Title).HasMaxLength(500);
+            e.Property(x => x.Subtitle).HasMaxLength(500);
+            e.Property(x => x.Authors).HasMaxLength(2000);
+            e.Property(x => x.Isbn).HasMaxLength(32);
+            e.Property(x => x.CategoryName).HasMaxLength(120);
+            e.Property(x => x.SeriesName).HasMaxLength(300);
+            e.Property(x => x.Language).HasMaxLength(20);
+            e.Property(x => x.FileSha256).HasMaxLength(64);
+            e.Property(x => x.FileName).HasMaxLength(300);
+            e.Property(x => x.CoverSha256).HasMaxLength(64);
+            e.Property(x => x.SourceNodeId).HasMaxLength(128);
+            e.Property(x => x.SourcePeerName).HasMaxLength(160);
+            e.HasIndex(x => new { x.SharedSpaceId, x.BookUid }).IsUnique();
+            e.HasIndex(x => new { x.SharedSpaceId, x.FileSha256 });
+            e.HasOne(x => x.SharedSpace).WithMany(s => s.Books).HasForeignKey(x => x.SharedSpaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SharedSpaceMember>(e =>
+        {
+            e.Property(x => x.UserPublicKey).HasMaxLength(300);
+            e.Property(x => x.Fingerprint).HasMaxLength(32);
+            e.Property(x => x.DisplayName).HasMaxLength(120);
+            e.Property(x => x.Bio).HasMaxLength(500);
+            e.HasIndex(x => new { x.SharedSpaceId, x.UserPublicKey }).IsUnique();
+            e.HasOne(x => x.SharedSpace).WithMany(s => s.Members).HasForeignKey(x => x.SharedSpaceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SharedSpaceSocialEntry>(e =>
+        {
+            e.Property(x => x.EntryUid).HasMaxLength(120);
+            e.Property(x => x.UserPublicKey).HasMaxLength(300);
+            e.Property(x => x.UserDisplayName).HasMaxLength(120);
+            e.Property(x => x.BookTitle).HasMaxLength(500);
+            e.Property(x => x.BookAuthors).HasMaxLength(2000);
+            e.Property(x => x.BookIsbn).HasMaxLength(32);
+            e.Property(x => x.SharedBookUid).HasMaxLength(80);
+            e.Property(x => x.Review).HasMaxLength(4000);
+            e.Property(x => x.Signature).HasMaxLength(400);
+            e.HasIndex(x => new { x.SharedSpaceId, x.EntryUid }).IsUnique();
+            e.HasIndex(x => new { x.SharedSpaceId, x.UpdatedAt });
+            e.HasOne(x => x.SharedSpace).WithMany(s => s.SocialEntries).HasForeignKey(x => x.SharedSpaceId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

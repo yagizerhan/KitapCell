@@ -137,6 +137,7 @@ public static class ReadingEndpoints
             var userId = user.UserId()!.Value;
             var now = clock.GetUtcNow();
             var p = await db.ReadingProgress.FirstOrDefaultAsync(x => x.UserId == userId && x.DigitalFileId == id);
+            var isNew = p is null;
             if (p is null)
             {
                 p = new ReadingProgress { UserId = userId, DigitalFileId = id, Locator = body.Locator, StartedAt = now };
@@ -156,11 +157,10 @@ public static class ReadingEndpoints
             p.Percent = body.Percent;
             p.UpdatedAt = now;
             p.DeviceLabel = body.DeviceLabel?.Length > 100 ? body.DeviceLabel[..100] : body.DeviceLabel;
-            var wasNew = p.UpdatedAt == default || p.StartedAt == now;
             var justFinished = body.Percent >= 0.995 && p.FinishedAt is null;
             p.FinishedAt = body.Percent >= 0.995 ? p.FinishedAt ?? now : null;
             await db.SaveChangesAsync();
-            if (wasNew || justFinished) await shelf.TouchFromReadingAsync(userId, workId.Value, justFinished);
+            if (isNew || justFinished) await shelf.TouchFromReadingAsync(userId, workId.Value, justFinished);
             return Results.NoContent();
         }).RequireAuthorization();
 

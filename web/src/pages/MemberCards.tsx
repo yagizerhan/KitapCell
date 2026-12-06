@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { api } from '../api/client'
-import { useMe } from '../api/hooks'
+import { useBranding, useMe } from '../api/hooks'
 import type { MemberRow, Paged } from '../api/types'
 import { Barcode } from './Labels'
 
@@ -24,6 +24,7 @@ export function MemberCards() {
   const params = new URLSearchParams(window.location.search)
   const ids = (params.get('id') ?? '').split(',').map(Number).filter(Boolean)
   const me = useMe()
+  const branding = useBranding()
   const imported = useMemo<CardData[] | null>(() => {
     if (params.get('kaynak') !== 'ice-aktar') return null
     try {
@@ -43,6 +44,11 @@ export function MemberCards() {
     .filter((m) => ids.length === 0 || ids.includes(m.id))
     .map((m) => ({ name: m.displayName, memberNo: m.memberNo, className: m.className }))
 
+  const hasLogo = branding.data?.hasLogo
+  const logoSrc = branding.data?.logoStamp
+    ? `/api/v1/branding/logo?v=${encodeURIComponent(branding.data.logoStamp)}`
+    : '/api/v1/branding/logo'
+
   return (
     <div className="min-h-screen bg-bg">
       <style>{`
@@ -60,9 +66,17 @@ export function MemberCards() {
         {cards.map((c, i) => (
           <div key={`${c.memberNo}-${i}`} className="flex h-[54mm] w-[85.6mm] flex-col overflow-hidden rounded-[3mm] bg-white text-black outline outline-1 outline-gray-300"
             style={{ breakInside: 'avoid' }}>
-            <div className="flex items-center justify-between bg-[#1F3A5F] px-[4mm] py-[2mm] text-white">
-              <span className="text-[9pt] font-bold">{me.data?.libraryName ?? 'KitapCell'}</span>
-              <span className="text-[7pt] uppercase tracking-wider opacity-80">Üye kartı</span>
+            <div className="flex items-center justify-between gap-2 px-[4mm] py-[2mm] text-white"
+              style={{ background: 'var(--accent)', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+              <span className="flex min-w-0 items-center gap-1.5">
+                {hasLogo && (
+                  <span className="flex size-[5mm] shrink-0 items-center justify-center overflow-hidden rounded-[1mm] bg-white p-[0.4mm]">
+                    <img src={logoSrc} alt="" className="size-full object-contain" />
+                  </span>
+                )}
+                <span className="truncate text-[9pt] font-bold">{me.data?.libraryName ?? branding.data?.libraryName ?? 'KitapCell'}</span>
+              </span>
+              <span className="shrink-0 text-[7pt] uppercase tracking-wider opacity-85">Üye kartı</span>
             </div>
             <div className="flex flex-1 flex-col justify-between px-[4mm] py-[2mm]">
               <div>

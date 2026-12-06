@@ -7,6 +7,7 @@ import { ApiError, csrfHeader } from '../api/client'
 import { getProgress, useAddAnnotation, useAnnotations, useDeleteAnnotation, useFileInfo, useMe, useUpdateAnnotation } from '../api/hooks'
 import type { Annotation, HighlightColor } from '../api/types'
 import { highlightColors } from '../components/highlight'
+import { flushOfflineProgress, getOfflineBookBlob, getOfflineFileInfo, getOfflineProgress, isBookOffline, saveOfflineProgress } from '../lib/offlineBooks'
 
 // ── Okuma tercihleri (cihaza özel, tarayıcıda saklanır) ──────────────────────
 
@@ -87,15 +88,26 @@ function useProgressSaver(fileId: number) {
     const p = pending.current
     if (!p) return
     pending.current = null
+    const pct = Math.min(1, Math.max(0, p.percent))
+    saveOfflineProgress(fileId, p.locator, pct, true)
     void fetch(`/api/v1/files/${fileId}/progress`, {
       method: 'PUT',
       credentials: 'same-origin',
       keepalive,
       headers: { ...csrfHeader, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locator: p.locator, percent: Math.min(1, Math.max(0, p.percent)), deviceLabel: deviceLabel() }),
+      body: JSON.stringify({ locator: p.locator, percent: pct, deviceLabel: deviceLabel() }),
+    }).then((res) => {
+      if (res.ok) saveOfflineProgress(fileId, p.locator, pct, false)
     }).catch(() => {
-      // ağ yoksa bir sonraki değişiklikte tekrar denenir
+      // ağ yoksa bir sonraki değişiklikte veya bağlantı gelince tekrar denenir
     })
+  }, [fileId])
+
+  useEffect(() => {
+    const sync = () => void flushOfflineProgress(fileId, deviceLabel())
+    if (navigator.onLine) sync()
+    window.addEventListener('online', sync)
+    return () => window.removeEventListener('online', sync)
   }, [fileId])
 
   const report = useCallback((locator: string, percent: number) => {
@@ -173,18 +185,20 @@ export function Reader() {
   const id = Number(fileId)
   const me = useMe()
   const info = useFileInfo(id)
+  const fileInfo = info.data ?? getOfflineFileInfo(id)
   const signedIn = !!me.data
   const annotations = useAnnotations(id)
   const addAnnotation = useAddAnnotation(id)
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs)
-  const [start, setStart] = useState<{ locator: string | null } | null>(null)
+  const [loadedStart, setLoadedStart] = useState<{ locator: string | null } | null>(null)
+  const start = at ? { locator: at } : loadedStart
   const [pos, setPos] = useState({ locator: '', percent: 0, label: '' })
   const [panel, setPanel] = useState<Panel>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
   const nav = useRef<ViewHandle | null>(null)
   const report = useProgressSaver(id)
-  const isPdf = info.data?.format === 'pdf'
+  const isPdf = fileInfo?.format === 'pdf'
   const list = useMemo(() => (signedIn ? annotations.data ?? [] : []), [signedIn, annotations.data])
 
   const setPrefs = (p: Partial<Prefs>) => {
@@ -195,20 +209,20 @@ export function Reader() {
     })
   }
 
-  // Kalınan yeri bir kez oku; "Kitapta aç" bağlantısıyla gelindiyse oraya git; misafir baştan başlar.
+  // Kalınan yeri bir kez oku; "Kitapta aç" bağlantısıyla gelindiyse oraya git; çevrimdışıysa yerel yedeği kullan.
   useEffect(() => {
+    if (at) return
     let alive = true
-    if (at) { setStart({ locator: at }); return }
     getProgress(id)
-      .then((p) => { if (alive) setStart({ locator: p?.locator ?? null }) })
-      .catch(() => { if (alive) setStart({ locator: null }) })
+      .then((p) => { if (alive) setLoadedStart({ locator: p?.locator ?? getOfflineProgress(id)?.locator ?? null }) })
+      .catch(() => { if (alive) setLoadedStart({ locator: getOfflineProgress(id)?.locator ?? null }) })
     return () => { alive = false }
   }, [id, at])
 
   const onMove = useCallback((locator: string, pct: number, text: string) => {
     setPos({ locator, percent: pct, label: text })
-    if (me.data) report(locator, pct)
-  }, [me.data, report])
+    if (me.data || isBookOffline(id)) report(locator, pct)
+  }, [id, me.data, report])
 
   // Vurgular yüklendikçe/değiştikçe yeniden çizilir.
   useEffect(() => {
@@ -251,7 +265,7 @@ export function Reader() {
     return () => document.removeEventListener('keydown', onKey)
   })
 
-  if (info.error instanceof ApiError && info.error.status === 401) return <Navigate to="/giris" />
+  if (!fileInfo && info.error instanceof ApiError && info.error.status === 401) return <Navigate to="/giris" />
   const colors = palette[prefs.theme]
   const togglePanel = (p: Panel) => setPanel((cur) => (cur === p ? null : p))
 
@@ -259,8 +273,8 @@ export function Reader() {
     <div className="flex h-dvh flex-col" style={{ background: colors.bg, color: colors.fg, colorScheme: prefs.theme === 'dark' ? 'dark' : 'light' }}>
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2 sm:gap-3 sm:px-3" style={{ borderColor: `${colors.fg}22` }}>
         <Link
-          to={info.data ? '/kitap/$id' : '/katalog'}
-          params={info.data ? { id: String(info.data.workId) } : undefined}
+          to={fileInfo ? '/kitap/$id' : '/katalog'}
+          params={fileInfo ? { id: String(fileInfo.workId) } : undefined}
           aria-label="Kitaba dön"
           className="flex size-9 items-center justify-center rounded-lg no-underline"
           style={{ color: colors.fg }}
@@ -268,8 +282,8 @@ export function Reader() {
           <ArrowLeft size={18} aria-hidden />
         </Link>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-sm font-semibold">{info.data?.title ?? 'Yükleniyor…'}</div>
-          <div className="truncate text-xs opacity-70">{info.data?.authors.join(', ')}</div>
+          <div className="truncate text-sm font-semibold">{fileInfo?.title ?? 'Yükleniyor…'}</div>
+          <div className="truncate text-xs opacity-70">{fileInfo?.authors.join(', ')}</div>
         </div>
         <IconBtn label="İçindekiler (t)" color={colors.fg} active={panel === 'toc'} onClick={() => togglePanel('toc')}><List size={18} aria-hidden /></IconBtn>
         <IconBtn label="Kitapta ara (Ctrl+F)" color={colors.fg} active={panel === 'search'} onClick={() => togglePanel('search')}><Search size={17} aria-hidden /></IconBtn>
@@ -290,12 +304,12 @@ export function Reader() {
 
       <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
-          {info.isError && !(info.error instanceof ApiError && info.error.status === 401) && (
+          {!fileInfo && info.isError && !(info.error instanceof ApiError && info.error.status === 401) && (
             <p role="alert" className="p-8">Dosya açılamadı.</p>
           )}
-          {info.data && start && (isPdf
+          {fileInfo && start && (isPdf
             ? <PdfView fileId={id} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />
-            : <EpubView fileId={id} format={info.data.format} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />)}
+            : <EpubView fileId={id} format={fileInfo.format} start={start.locator} prefs={prefs} onMove={onMove} navRef={nav} onSelect={setSelection} onShowAnnotation={onShowAnnotation} />)}
         </div>
         {panel && (
           <aside aria-label="Okuyucu paneli" className="absolute inset-y-0 right-0 z-20 flex w-full max-w-[380px] flex-col border-l shadow-2xl sm:relative sm:shadow-none"
@@ -577,7 +591,10 @@ function PdfView({ fileId, start, prefs, onMove, navRef }: ViewProps) {
       try {
         const pdfjs = await import('pdfjs-dist')
         pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
-        const loading = pdfjs.getDocument({ url: `/api/v1/files/${fileId}/content`, withCredentials: true, disableAutoFetch: true })
+        const localBlob = await getOfflineBookBlob(fileId)
+        const loading = localBlob
+          ? pdfjs.getDocument({ data: new Uint8Array(await localBlob.arrayBuffer()) })
+          : pdfjs.getDocument({ url: `/api/v1/files/${fileId}/content`, withCredentials: true, disableAutoFetch: true })
         task = loading
         const loaded = await loading.promise
         if (!cancelled) setDoc(loaded)
@@ -787,9 +804,12 @@ function EpubView({ fileId, format, start, prefs, onMove, navRef, onSelect, onSh
       try {
         await import('foliate-js/view.js')
         const { Overlayer } = await import('foliate-js/overlayer.js')
-        const res = await fetch(`/api/v1/files/${fileId}/content`, { credentials: 'same-origin' })
-        if (!res.ok) throw new Error(String(res.status))
-        const blob = await res.blob()
+        let blob = await getOfflineBookBlob(fileId)
+        if (!blob) {
+          const res = await fetch(`/api/v1/files/${fileId}/content`, { credentials: 'same-origin' })
+          if (!res.ok) throw new Error(String(res.status))
+          blob = await res.blob()
+        }
         if (cancelled) return
         el = document.createElement('foliate-view') as FoliateView
         el.style.display = 'block'

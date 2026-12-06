@@ -1,5 +1,5 @@
 ; KitapCell Windows kurulumu (Inno Setup 6).
-; Önce:  ./build/publish.ps1 -Version 1.0.0     Sonra:  iscc /DAppVersion=1.0.0 installer/KitapCell.iss
+; Önce:  ./build/publish.ps1 -Version 1.2.0     Sonra:  iscc /DAppVersion=1.2.0 installer/KitapCell.iss
 ;
 ; İki kurulum biçimi:
 ;  - Masaüstü (varsayılan): KitapCell.exe tepside çalışır, veri %LOCALAPPDATA%\KitapCell
@@ -8,7 +8,7 @@
 ; Veriler program klasöründe değildir; kaldırma veriyi silmez.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.2.0"
 #endif
 
 [Setup]

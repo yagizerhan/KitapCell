@@ -139,6 +139,18 @@ public sealed class CirculationServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Lend_and_return_accept_case_insensitive_barcodes()
+    {
+        var lend = await _sut.LendAsync(_borrowerId, [" kc-1 "], _policy);
+        Assert.True(lend.Succeeded);
+
+        var ret = await _sut.ReturnAsync(["kc-1"], _policy);
+        Assert.Empty(ret.Errors);
+        Assert.Single(ret.Items);
+        Assert.Equal(CopyStatus.Available, (await _db.Copies.SingleAsync(c => c.Barcode == "KC-1")).Status);
+    }
+
+    [Fact]
     public async Task Returning_a_copy_without_open_loan_is_reported()
     {
         var result = await _sut.ReturnAsync(["KC-2"], _policy);

@@ -30,7 +30,7 @@ public sealed class MemberException(string field, string message) : Exception(me
     public string Field { get; } = field;
 }
 
-public sealed class MemberService(IAppDbContext db, IPasswordService passwords, TimeProvider clock)
+public sealed class MemberService(IAppDbContext db, IPasswordService passwords, TimeProvider clock, IUserStampCache? stampCache = null)
 {
     private static readonly HashSet<string> KnownRoles = [Roles.Admin, Roles.Librarian, Roles.Volunteer, Roles.Member];
 
@@ -146,6 +146,7 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
             user.DisplayName = borrower.DisplayName = name;
         }
         if (input.ClassName is not null) user.ClassName = Clean(input.ClassName);
+        var stampRotated = false;
         if (input.Role is not null && input.Role != user.Role)
         {
             CheckRole(input.Role, actorIsAdmin);
@@ -153,6 +154,7 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
             await EnsureNotLastAdminAsync(user, ct);
             user.Role = input.Role;
             user.RotateSecurityStamp();
+            stampRotated = true;
         }
         if (input.Status is { } status && status != user.Status)
         {
@@ -160,6 +162,7 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
             if (status != UserStatus.Active) await EnsureNotLastAdminAsync(user, ct);
             user.Status = status;
             user.RotateSecurityStamp();
+            stampRotated = true;
         }
         if (input.ExtraPermissions is not null)
         {
@@ -168,7 +171,11 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
             if (!actorIsAdmin && input.ExtraPermissions.Any(p => p is Permissions.SettingsWrite or Permissions.ServerManage))
                 throw new MemberException("extraPermissions", "Bu izinleri sadece yönetici verebilir.");
             var joined = string.Join(',', input.ExtraPermissions.Distinct());
-            if (joined != user.ExtraPermissions) user.RotateSecurityStamp();
+            if (joined != user.ExtraPermissions)
+            {
+                user.RotateSecurityStamp();
+                stampRotated = true;
+            }
             user.ExtraPermissions = joined;
         }
         if (input.ClearMaxActiveLoans) borrower.MaxActiveLoans = null;
@@ -179,6 +186,7 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
         }
 
         await db.SaveChangesAsync(ct);
+        if (stampRotated) stampCache?.Invalidate(user.Id);
     }
 
     public async Task<string> ResetPasswordAsync(int userId, CancellationToken ct = default)
@@ -190,6 +198,7 @@ public sealed class MemberService(IAppDbContext db, IPasswordService passwords, 
         user.MustChangePassword = true;
         user.RotateSecurityStamp();
         await db.SaveChangesAsync(ct);
+        stampCache?.Invalidate(user.Id);
         return temp;
     }
 

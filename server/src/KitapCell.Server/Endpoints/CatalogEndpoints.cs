@@ -78,17 +78,15 @@ public static class CatalogEndpoints
                 var term = q.Trim();
                 var isbn = Isbn.Normalize(term);
                 var barcode = term.ToUpperInvariant();
-                // Her kelime ayrı ayrı aranır: "ali kurk" → "Kürk Mantolu Madonna · Sabahattin Ali".
-                var words = TextFold.Fold(term).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                var textQuery = query;
-                foreach (var word in words)
+                if (isbn is not null || barcode.StartsWith(CatalogService.BarcodePrefix))
                 {
-                    var pattern = $"%{word}%";
-                    textQuery = textQuery.Where(w => EF.Functions.Like(w.SearchText, pattern));
+                    query = query.Where(w => w.Editions.Any(e => e.Isbn13 == isbn || e.Copies.Any(c => c.Barcode == barcode)));
                 }
-                query = isbn is not null || barcode.StartsWith(CatalogService.BarcodePrefix)
-                    ? query.Where(w => w.Editions.Any(e => e.Isbn13 == isbn || e.Copies.Any(c => c.Barcode == barcode)))
-                    : textQuery;
+                else if (FtsSearch.BuildQuery(term) is { } fts)
+                {
+                    // FTS5 tam metin araması: başlık, yazar, seri, etiket ve açıklama.
+                    query = db.SearchWorks(fts);
+                }
             }
             if (categoryId is not null) query = query.Where(w => w.CategoryId == categoryId);
             if (tagId is not null) query = query.Where(w => w.Tags.Any(t => t.TagId == tagId));

@@ -89,14 +89,15 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
             errors.Add(new(CirculationProblem.LimitReached,
                 $"Ödünç sınırı aşılıyor ({openLoans.Count} + {barcodes.Count} > {limit})."));
 
-        var copies = await db.Copies.Include(c => c.Edition).Where(c => barcodes.Contains(c.Barcode)).ToListAsync(ct);
+        var lookup = barcodes.Concat(barcodes.Select(b => b.ToUpperInvariant())).Distinct(StringComparer.Ordinal).ToList();
+        var copies = await db.Copies.Include(c => c.Edition).Where(c => lookup.Contains(c.Barcode)).ToListAsync(ct);
         var copyIds = copies.Select(c => c.Id).ToList();
         var heldCopies = await db.Holds
             .Where(h => h.CopyId != null && copyIds.Contains(h.CopyId.Value) && h.FulfilledLoanId == null && h.CancelledAt == null)
             .ToListAsync(ct);
         foreach (var code in barcodes)
         {
-            var copy = copies.FirstOrDefault(c => c.Barcode == code);
+            var copy = copies.FirstOrDefault(c => string.Equals(c.Barcode, code, StringComparison.OrdinalIgnoreCase));
             if (copy is null)
                 errors.Add(new(CirculationProblem.CopyNotFound, "Kopya bulunamadı.", code));
             else if (copy.Status == CopyStatus.OnHold)
@@ -111,46 +112,56 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
 
         if (errors.Count > 0) return new LendResult([], errors);
 
-        var loans = copies.Select(copy =>
+        try
         {
-            copy.Status = CopyStatus.OnLoan;
-            var loan = new Loan
+            return await db.ExecuteInTransactionAsync(async innerCt =>
             {
-                CopyId = copy.Id,
-                BorrowerId = borrowerId,
-                LoanedAt = now,
-                DueAt = LoanCalendar.DueAt(now, policy.LoanDays, policy),
-                LoanedByUserId = actingUserId
-            };
-            db.Loans.Add(loan);
-            return loan;
-        }).ToList();
+                var loans = copies.Select(copy =>
+                {
+                    copy.Status = CopyStatus.OnLoan;
+                    var loan = new Loan
+                    {
+                        CopyId = copy.Id,
+                        BorrowerId = borrowerId,
+                        LoanedAt = now,
+                        DueAt = LoanCalendar.DueAt(now, policy.LoanDays, policy),
+                        LoanedByUserId = actingUserId
+                    };
+                    db.Loans.Add(loan);
+                    return loan;
+                }).ToList();
 
-        await db.SaveChangesAsync(ct);
+                await db.SaveChangesAsync(innerCt);
 
-        // Bu kişinin bu eserlerdeki ayırtmaları karşılandı (hazır olsun olmasın).
-        var workIds = copies.ToDictionary(c => c.Id, c => c.Edition!.WorkId);
-        var lentWorks = workIds.Values.Distinct().ToList();
-        var myHolds = await db.Holds
-            .Where(h => h.BorrowerId == borrowerId && lentWorks.Contains(h.WorkId) && h.FulfilledLoanId == null && h.CancelledAt == null)
-            .ToListAsync(ct);
-        foreach (var hold in myHolds)
-        {
-            var loan = loans.FirstOrDefault(l => l.CopyId == hold.CopyId) ?? loans.First(l => workIds[l.CopyId] == hold.WorkId);
-            // Başka bir kopya verildiyse, ona ayrılmış kopya sıradakine geçer.
-            if (hold.CopyId is { } heldCopyId && heldCopyId != loan.CopyId)
-            {
-                var other = await db.Copies.FirstAsync(c => c.Id == heldCopyId, ct);
-                if (other.Status == CopyStatus.OnHold) other.Status = CopyStatus.Available;
-            }
-            hold.FulfilledLoanId = loan.Id;
+                // Bu kişinin bu eserlerdeki ayırtmaları karşılandı (hazır olsun olmasın).
+                var workIds = copies.ToDictionary(c => c.Id, c => c.Edition!.WorkId);
+                var lentWorks = workIds.Values.Distinct().ToList();
+                var myHolds = await db.Holds
+                    .Where(h => h.BorrowerId == borrowerId && lentWorks.Contains(h.WorkId) && h.FulfilledLoanId == null && h.CancelledAt == null)
+                    .ToListAsync(innerCt);
+                foreach (var hold in myHolds)
+                {
+                    var loan = loans.FirstOrDefault(l => l.CopyId == hold.CopyId) ?? loans.First(l => workIds[l.CopyId] == hold.WorkId);
+                    // Başka bir kopya verildiyse, ona ayrılmış kopya sıradakine geçer.
+                    if (hold.CopyId is { } heldCopyId && heldCopyId != loan.CopyId)
+                    {
+                        var other = await db.Copies.FirstAsync(c => c.Id == heldCopyId, innerCt);
+                        if (other.Status == CopyStatus.OnHold) other.Status = CopyStatus.Available;
+                    }
+                    hold.FulfilledLoanId = loan.Id;
+                }
+                await db.SaveChangesAsync(innerCt);
+                foreach (var workId in myHolds.Where(h => h.CopyId is not null).Select(h => h.WorkId).Distinct())
+                    await AssignWaitingHoldsAsync(workId, policy, now, innerCt);
+                if (myHolds.Count > 0) await db.SaveChangesAsync(innerCt);
+
+                return new LendResult(loans, []);
+            }, ct);
         }
-        await db.SaveChangesAsync(ct);
-        foreach (var workId in myHolds.Where(h => h.CopyId is not null).Select(h => h.WorkId).Distinct())
-            await AssignWaitingHoldsAsync(workId, policy, now, ct);
-        if (myHolds.Count > 0) await db.SaveChangesAsync(ct);
-
-        return new LendResult(loans, []);
+        catch (DbUpdateException)
+        {
+            return new LendResult([], [new(CirculationProblem.CopyNotAvailable, "Bu kopya az önce başka bir işlemle ödünç verildi.")]);
+        }
     }
 
     public async Task<ReturnResult> ReturnAsync(
@@ -163,67 +174,73 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         var items = new List<ReturnedItem>();
         var now = clock.GetUtcNow();
 
+        var normalized = barcodes.Select(b => b.Trim()).Where(b => b.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var lookup = normalized.Concat(normalized.Select(b => b.ToUpperInvariant())).Distinct(StringComparer.Ordinal).ToList();
+
         var loans = await db.Loans
             .Include(l => l.Copy)
-            .Where(l => l.ReturnedAt == null && barcodes.Contains(l.Copy!.Barcode))
+            .Where(l => l.ReturnedAt == null && lookup.Contains(l.Copy!.Barcode))
             .ToListAsync(ct);
 
-        foreach (var code in barcodes)
+        await db.ExecuteInTransactionAsync(async innerCt =>
         {
-            var loan = loans.FirstOrDefault(l => l.Copy!.Barcode == code);
-            if (loan is null)
+            foreach (var code in normalized)
             {
-                errors.Add(new(CirculationProblem.NoOpenLoan, "Bu kopyanın açık ödüncü yok.", code));
-                continue;
-            }
-
-            loan.ReturnedAt = now;
-            loan.ReturnedByUserId = actingUserId;
-            loan.Copy!.Status = CopyStatus.Available;
-
-            var daysLate = Math.Max(0, loan.DaysLate(now) - policy.GraceDays);
-            var fine = daysLate * policy.FinePerDay;
-            if (fine > 0)
-            {
-                db.Fines.Add(new Fine
+                var loan = loans.FirstOrDefault(l => string.Equals(l.Copy!.Barcode, code, StringComparison.OrdinalIgnoreCase));
+                if (loan is null)
                 {
-                    LoanId = loan.Id,
-                    Amount = fine,
-                    Reason = $"{daysLate} gün gecikme",
-                    CreatedAt = now
-                });
-            }
+                    errors.Add(new(CirculationProblem.NoOpenLoan, "Bu kopyanın açık ödüncü yok.", code));
+                    continue;
+                }
 
-            // Hemen iade edilen ödünç puan kazandırmaz (al-ver ile puan şişirilmesin); gecikme her zaman düşürür.
-            var delta = daysLate > 0 ? policy.LateReputation
-                : (now - loan.LoanedAt).TotalHours >= policy.MinHoursForReputation ? policy.OnTimeReputation : 0;
-            if (delta != 0)
-                db.ReputationEvents.Add(new ReputationEvent
+                loan.ReturnedAt = now;
+                loan.ReturnedByUserId = actingUserId;
+                loan.Copy!.Status = CopyStatus.Available;
+
+                var daysLate = Math.Max(0, loan.DaysLate(now) - policy.GraceDays);
+                var fine = daysLate * policy.FinePerDay;
+                if (fine > 0)
                 {
-                    BorrowerId = loan.BorrowerId,
-                    Delta = delta,
-                    Reason = daysLate > 0 ? ReputationReason.LateReturn : ReputationReason.OnTimeReturn,
-                    LoanId = loan.Id,
-                    CreatedAt = now
-                });
+                    db.Fines.Add(new Fine
+                    {
+                        LoanId = loan.Id,
+                        Amount = fine,
+                        Reason = $"{daysLate} gün gecikme",
+                        CreatedAt = now
+                    });
+                }
 
-            items.Add(new ReturnedItem(loan, daysLate, fine, delta));
-        }
+                // Hemen iade edilen ödünç puan kazandırmaz (al-ver ile puan şişirilmesin); gecikme her zaman düşürür.
+                var delta = daysLate > 0 ? policy.LateReputation
+                    : (now - loan.LoanedAt).TotalHours >= policy.MinHoursForReputation ? policy.OnTimeReputation : 0;
+                if (delta != 0)
+                    db.ReputationEvents.Add(new ReputationEvent
+                    {
+                        BorrowerId = loan.BorrowerId,
+                        Delta = delta,
+                        Reason = daysLate > 0 ? ReputationReason.LateReturn : ReputationReason.OnTimeReturn,
+                        LoanId = loan.Id,
+                        CreatedAt = now
+                    });
 
-        await db.SaveChangesAsync(ct);
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            var copy = items[i].Loan.Copy!;
-            var workId = await db.Editions.Where(e => e.Id == copy.EditionId).Select(e => e.WorkId).FirstAsync(ct);
-            var assigned = await AssignWaitingHoldsAsync(workId, policy, now, ct, onlyCopyId: copy.Id);
-            if (assigned is not null)
-            {
-                var name = await db.Borrowers.Where(b => b.Id == assigned.BorrowerId).Select(b => b.DisplayName).FirstAsync(ct);
-                items[i] = items[i] with { HoldFor = name };
+                items.Add(new ReturnedItem(loan, daysLate, fine, delta));
             }
-        }
-        await db.SaveChangesAsync(ct);
+
+            await db.SaveChangesAsync(innerCt);
+
+            for (var i = 0; i < items.Count; i++)
+            {
+                var copy = items[i].Loan.Copy!;
+                var workId = await db.Editions.Where(e => e.Id == copy.EditionId).Select(e => e.WorkId).FirstAsync(innerCt);
+                var assigned = await AssignWaitingHoldsAsync(workId, policy, now, innerCt, onlyCopyId: copy.Id);
+                if (assigned is not null)
+                {
+                    var name = await db.Borrowers.Where(b => b.Id == assigned.BorrowerId).Select(b => b.DisplayName).FirstAsync(innerCt);
+                    items[i] = items[i] with { HoldFor = name };
+                }
+            }
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
         return new ReturnResult(items, errors);
     }
 
@@ -253,10 +270,13 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
             throw Fail(CirculationProblem.HoldLimitReached, $"En fazla {policy.MaxActiveHolds} ayırtma yapılabilir.");
 
         var hold = new Hold { WorkId = workId, BorrowerId = borrowerId, CreatedAt = now };
-        db.Holds.Add(hold);
-        await db.SaveChangesAsync(ct);
-        await AssignWaitingHoldsAsync(workId, policy, now, ct);
-        await db.SaveChangesAsync(ct);
+        await db.ExecuteInTransactionAsync(async innerCt =>
+        {
+            db.Holds.Add(hold);
+            await db.SaveChangesAsync(innerCt);
+            await AssignWaitingHoldsAsync(workId, policy, now, innerCt);
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
         return hold;
     }
 
@@ -266,8 +286,11 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         var hold = await db.Holds.FirstOrDefaultAsync(h => h.Id == holdId && h.FulfilledLoanId == null && h.CancelledAt == null, ct);
         if (hold is null || (borrowerId is not null && hold.BorrowerId != borrowerId))
             throw Fail(CirculationProblem.HoldNotFound, "Ayırtma bulunamadı.");
-        await ReleaseAsync(hold, reason, policy, clock.GetUtcNow(), ct);
-        await db.SaveChangesAsync(ct);
+        await db.ExecuteInTransactionAsync(async innerCt =>
+        {
+            await ReleaseAsync(hold, reason, policy, clock.GetUtcNow(), innerCt);
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
     }
 
     /// <summary>Bekleme süresi dolan hazır ayırtmaları iptal eder, kopyaları sıradakine verir. İptal sayısını döner.</summary>
@@ -277,8 +300,12 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         var expired = await db.Holds
             .Where(h => h.FulfilledLoanId == null && h.CancelledAt == null && h.ExpiresAt != null && h.ExpiresAt < now)
             .ToListAsync(ct);
-        foreach (var hold in expired) await ReleaseAsync(hold, HoldCancelReason.Expired, policy, now, ct);
-        if (expired.Count > 0) await db.SaveChangesAsync(ct);
+        if (expired.Count == 0) return 0;
+        await db.ExecuteInTransactionAsync(async innerCt =>
+        {
+            foreach (var hold in expired) await ReleaseAsync(hold, HoldCancelReason.Expired, policy, now, innerCt);
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
         return expired.Count;
     }
 
@@ -361,16 +388,19 @@ public sealed class CirculationService(IAppDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var copy = await db.Copies.Include(c => c.Edition).FirstOrDefaultAsync(c => c.Id == copyId, ct);
         if (copy is null) return;
-        var hold = await db.Holds.FirstOrDefaultAsync(h => h.CopyId == copyId && h.FulfilledLoanId == null && h.CancelledAt == null, ct);
-        if (hold is not null && copy.Status != CopyStatus.OnHold)
+        await db.ExecuteInTransactionAsync(async innerCt =>
         {
-            hold.CopyId = null;
-            hold.ReadyAt = null;
-            hold.ExpiresAt = null;
-            await db.SaveChangesAsync(ct);
-        }
-        await AssignWaitingHoldsAsync(copy.Edition!.WorkId, policy, now, ct);
-        await db.SaveChangesAsync(ct);
+            var hold = await db.Holds.FirstOrDefaultAsync(h => h.CopyId == copyId && h.FulfilledLoanId == null && h.CancelledAt == null, innerCt);
+            if (hold is not null && copy.Status != CopyStatus.OnHold)
+            {
+                hold.CopyId = null;
+                hold.ReadyAt = null;
+                hold.ExpiresAt = null;
+                await db.SaveChangesAsync(innerCt);
+            }
+            await AssignWaitingHoldsAsync(copy.Edition!.WorkId, policy, now, innerCt);
+            await db.SaveChangesAsync(innerCt);
+        }, ct);
     }
 
     /// <summary>Kopyaları eklenen ya da rafa dönen eserin bekleyen ayırtmalarını dağıtır.</summary>

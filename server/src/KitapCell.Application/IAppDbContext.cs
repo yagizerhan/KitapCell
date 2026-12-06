@@ -38,6 +38,15 @@ public interface IAppDbContext
     DbSet<ActivityComment> ActivityComments { get; }
     DbSet<Follow> Follows { get; }
     DbSet<KosyncProgress> KosyncProgress { get; }
+    DbSet<UserP2pProfile> UserP2pProfiles { get; }
+    DbSet<SharedSpace> SharedSpaces { get; }
+    DbSet<SpaceInvite> SpaceInvites { get; }
+    DbSet<SpacePeer> SpacePeers { get; }
+    DbSet<SharedSpaceBook> SharedSpaceBooks { get; }
+    DbSet<SharedSpaceMember> SharedSpaceMembers { get; }
+    DbSet<SharedSpaceSocialEntry> SharedSpaceSocialEntries { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+    Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken = default);
+    Task<T> ExecuteInTransactionAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default);
 }

@@ -12,6 +12,7 @@ namespace KitapCell.Tests;
 /// Uçtan uca API testleri: gerçek sunucu (bellekte), geçici veri klasörü.
 /// Kurulum → giriş → yetki → CSRF → güvenlik başlıkları → OPDS.
 /// </summary>
+[Collection("Api")]
 public sealed class ApiTests : IClassFixture<ApiTests.App>
 {
     public sealed class App : WebApplicationFactory<Program>
@@ -179,16 +180,23 @@ public sealed class ApiTests : IClassFixture<ApiTests.App>
 
         var member = Client();
         Assert.Equal(HttpStatusCode.NoContent, (await member.PostAsJsonAsync("/api/v1/auth/login", new { login = no, password = temp })).StatusCode);
+        // Geçici şifreyle ana API'ye erişim engellenir (önce şifre değiştirilmeli).
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/works")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/v1/auth/me")).StatusCode);
+
+        // Geçici şifre OPDS'te de kabul edilmez (önce değiştirilmeli).
+        var opds = Client(csrf: false);
+        opds.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{no}:{temp}")));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await opds.GetAsync("/opds")).StatusCode);
+
+        // Şifreyi değiştirince üye uçları açılır ama yönetici uçları yine yasaktır.
+        const string newPass = "Yeni-Uye-Sifre-123";
+        Assert.Equal(HttpStatusCode.NoContent, (await member.PutAsJsonAsync("/api/v1/me/password", new { currentPassword = temp, newPassword = newPass })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/settings")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/backups")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/v1/members")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync("/api/v1/works/1")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/v1/works")).StatusCode);
-
-        // Geçici şifre OPDS'te kabul edilmez (önce değiştirilmeli).
-        var opds = Client(csrf: false);
-        opds.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{no}:{temp}")));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await opds.GetAsync("/opds")).StatusCode);
     }
 
     [Fact]

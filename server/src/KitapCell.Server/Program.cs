@@ -1,4 +1,5 @@
 using KitapCell.Server;
+using System.Net;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using KitapCell.Domain;
@@ -61,6 +62,12 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5) }));
+    o.AddPolicy("kosync-auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(5) }));
+    o.AddPolicy("kosync", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "?",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(5) }));
 });
 
 // ── Sıkıştırma ───────────────────────────────────────────────────────────────
@@ -85,13 +92,22 @@ builder.Services.AddOpenApi();
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
 
-if (builder.Configuration.GetValue<bool>("KitapCell:BehindProxy"))
+var trustedIps = (options.TrustedProxies ?? [])
+    .Select(s => IPAddress.TryParse(s.Trim(), out var ip) ? ip : null)
+    .Where(ip => ip is not null).Select(ip => ip!).ToList();
+var trustedNets = (options.TrustedNetworks ?? [])
+    .Select(s => System.Net.IPNetwork.TryParse(s.Trim(), out var net) ? net : (System.Net.IPNetwork?)null)
+    .Where(n => n is not null).Select(n => n!.Value).ToList();
+
+if (options.BehindProxy)
 {
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
         o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
         o.KnownIPNetworks.Clear();
         o.KnownProxies.Clear();
+        foreach (var ip in trustedIps) o.KnownProxies.Add(ip);
+        foreach (var net in trustedNets) o.KnownIPNetworks.Add(net);
     });
 }
 
@@ -108,8 +124,12 @@ if (app.Environment.IsDevelopment() || args.Contains("--seed-sample"))
         TimeProvider.System);
 }
 
-if (app.Configuration.GetValue<bool>("KitapCell:BehindProxy"))
+if (options.BehindProxy)
+{
+    if (trustedIps.Count == 0 && trustedNets.Count == 0)
+        app.Logger.LogWarning("KitapCell:BehindProxy etkin ama TrustedProxies/TrustedNetworks tanımlanmadı; tüm vekil başlıklarına güveniliyor.");
     app.UseForwardedHeaders();
+}
 
 // İç hata ayrıntısı istemciye gitmez; Problem Details döner. Bozuk istek gövdesi 500 değil 400'dür.
 app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -130,10 +150,37 @@ var staticFiles = new StaticFileOptions
 app.UseDefaultFiles();
 app.UseStaticFiles(staticFiles);
 app.UseRateLimiter();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapOpenApi();
+// Geçici şifreyle giren kullanıcı şifresini değiştirmeden diğer API uçlarına erişemez.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api")
+        && ctx.User.Identity?.IsAuthenticated == true
+        && ctx.User.HasClaim(AuthClaims.MustChangePassword, "1"))
+    {
+        var p = ctx.Request.Path.Value ?? "";
+        var allowed = p.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase)
+                      || p.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase)
+                      || p.Equals("/api/v1/me/password", StringComparison.OrdinalIgnoreCase)
+                      || p.Equals("/api/v1/setup/status", StringComparison.OrdinalIgnoreCase)
+                      || p.Equals("/api/v1/branding", StringComparison.OrdinalIgnoreCase)
+                      || p.Equals("/api/v1/branding/logo", StringComparison.OrdinalIgnoreCase);
+        if (!allowed)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await ctx.Response.WriteAsJsonAsync(new { title = "Devam etmek için önce şifrenizi değiştirmelisiniz.", status = 403 },
+                options: null, contentType: "application/problem+json");
+            return;
+        }
+    }
+    await next();
+});
+
+if (app.Environment.IsDevelopment() || options.EnableOpenApi)
+    app.MapOpenApi();
 app.MapGet("/health", () => Results.Ok(new { status = "ok", version = typeof(Program).Assembly.GetName().Version?.ToString(3) }));
 
 var api = app.MapGroup("/api/v1");
@@ -154,6 +201,7 @@ api.MapFineEndpoints();
 api.MapPersonalEndpoints();
 api.MapSocialEndpoints();
 api.MapNetworkEndpoints(urlsFromOutside);
+api.MapP2pEndpoints(app);
 
 app.MapOpdsEndpoints();
 app.MapKosyncEndpoints();

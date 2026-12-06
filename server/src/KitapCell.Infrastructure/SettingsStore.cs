@@ -11,6 +11,9 @@ public sealed class SettingsStore(IAppDbContext db, TimeProvider clock)
     public const string ProfileKey = "library.profile";
     public const string NameKey = "library.name";
     public const string LoanPolicyKey = "circulation.policy";
+    public const string AccentKey = "branding.accent";
+    public const string LogoKey = "branding.logo";
+    public const string ExternalNotificationsKey = "notifications.external";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

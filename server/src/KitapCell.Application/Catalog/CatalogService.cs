@@ -204,16 +204,58 @@ public sealed class CatalogService(IAppDbContext db, TimeProvider clock, ICoverS
             .Include(w => w.Series)
             .Include(w => w.Tags).ThenInclude(t => t.Tag)
             .Where(w => input.WorkIds.Contains(w.Id)).ToListAsync(ct);
+
+        Series? targetSeries = null;
+        if (Clean(input.Series) is { } sName)
+        {
+            if (sName.Length > 300) sName = sName[..300];
+            var sKey = TextFold.Fold(sName);
+            targetSeries = await db.Series.FirstOrDefaultAsync(s => s.NameKey == sKey, ct)
+                           ?? db.Series.Local.FirstOrDefault(s => s.NameKey == sKey)
+                           ?? new Series { Name = sName, NameKey = sKey };
+        }
+
+        var wantedAdd = new Dictionary<string, string>();
+        foreach (var raw in input.AddTags ?? [])
+        {
+            var n = raw.Trim().TrimStart('#');
+            if (n.Length == 0) continue;
+            if (n.Length > 60) n = n[..60];
+            var key = TextFold.Fold(n);
+            if (key.Length > 0) wantedAdd.TryAdd(key, n);
+        }
+
+        var tagLookup = new Dictionary<string, Tag>();
+        if (wantedAdd.Count > 0)
+        {
+            var addKeys = wantedAdd.Keys.ToList();
+            var existingTags = await db.Tags.Where(t => addKeys.Contains(t.NameKey)).ToDictionaryAsync(t => t.NameKey, ct);
+            foreach (var (key, name) in wantedAdd)
+            {
+                tagLookup[key] = existingTags.GetValueOrDefault(key)
+                                 ?? db.Tags.Local.FirstOrDefault(t => t.NameKey == key)
+                                 ?? new Tag { Name = name, NameKey = key };
+            }
+        }
+
         var now = clock.GetUtcNow();
         var removeKeys = (input.RemoveTags ?? []).Select(TextFold.Fold).ToHashSet();
         foreach (var work in works)
         {
             if (input.CategoryId is { } c) work.CategoryId = c;
             if (!string.IsNullOrWhiteSpace(input.Language)) work.Language = input.Language.Trim();
-            if (!string.IsNullOrWhiteSpace(input.Series)) await ApplySeriesAsync(work, input.Series, work.SeriesIndex, ct);
-            var names = work.Tags.Select(t => t.Tag!.Name).Where(n => !removeKeys.Contains(TextFold.Fold(n)))
-                .Concat(input.AddTags ?? []).ToList();
-            await ApplyTagsAsync(work, names, ct);
+            if (targetSeries is not null) work.Series = targetSeries;
+            if (removeKeys.Count > 0)
+                work.Tags.RemoveAll(t => t.Tag is null || removeKeys.Contains(t.Tag.NameKey));
+            if (tagLookup.Count > 0)
+            {
+                var present = work.Tags.Where(t => t.Tag is not null).Select(t => t.Tag!.NameKey).ToHashSet();
+                foreach (var (key, tag) in tagLookup)
+                {
+                    if (work.Tags.Count >= 30) break;
+                    if (present.Add(key)) work.Tags.Add(new WorkTag { Work = work, Tag = tag });
+                }
+            }
             work.RefreshSearchText();
             work.UpdatedAt = now;
         }

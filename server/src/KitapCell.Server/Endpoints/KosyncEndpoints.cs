@@ -27,7 +27,8 @@ public static class KosyncEndpoints
         g.MapPost("/users/create", () => Results.Json(new { code = 2005, message = "Hesap KitapCell'den açılır; KitapCell'deki KOReader şifresiyle giriş yapın." }, statusCode: 402));
 
         g.MapGet("/users/auth", async (HttpContext http, KitapCellDbContext db) =>
-            await AuthAsync(http, db) is null ? Unauthorized() : Results.Ok(new { authorized = "OK" }));
+            await AuthAsync(http, db) is null ? Unauthorized() : Results.Ok(new { authorized = "OK" }))
+            .RequireRateLimiting("kosync-auth");
 
         g.MapPut("/syncs/progress", async (KosyncPut body, HttpContext http, KitapCellDbContext db, FileStore files,
             ShelfService shelf, TimeProvider clock) =>
@@ -71,7 +72,7 @@ public static class KosyncEndpoints
                 }
             }
             return Results.Ok(new { document = doc, timestamp = now.ToUnixTimeSeconds() });
-        });
+        }).RequireRateLimiting("kosync");
 
         g.MapGet("/syncs/progress/{document}", async (string document, HttpContext http, KitapCellDbContext db, FileStore files) =>
         {
@@ -91,7 +92,7 @@ public static class KosyncEndpoints
             if (row is null) return Results.Ok(new { });
             return Results.Ok(new { document = doc, progress = row.Progress, percentage = row.Percentage, device = row.Device,
                 device_id = row.DeviceId, timestamp = row.UpdatedAt.ToUnixTimeSeconds() });
-        });
+        }).RequireRateLimiting("kosync");
 
         // ── KitapCell tarafı: eşitleme şifresi ──────────────────────────────
         var me = app.MapGroup("/api/v1/me/kosync").WithTags("KOReader").RequireAuthorization();
@@ -134,7 +135,8 @@ public static class KosyncEndpoints
         var login = http.Request.Headers["x-auth-user"].ToString().Trim();
         var key = http.Request.Headers["x-auth-key"].ToString().Trim();
         if (login.Length == 0 || key.Length != 32) return null;
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == login.ToLower() || u.MemberNo == login);
+        var loginLower = login.ToLowerInvariant();
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == loginLower || u.MemberNo == login);
         if (user is null || user.Status != UserStatus.Active || user.KosyncKeyHash is null) return null;
         var ok = CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Hash(key)), Encoding.ASCII.GetBytes(user.KosyncKeyHash));
         return ok ? user : null;

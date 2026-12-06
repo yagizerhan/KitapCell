@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, qs, upload } from './client'
+import { clearOfflineBooks } from '../lib/offlineBooks'
 import type {
-  Availability, BorrowerSummary, CategoryDto, CreateBookResult, IsbnLookupResult, Me, NewBook, Paged,
+  Availability, BorrowerSummary, BrandingInfo, CategoryDto, CreateBookResult, ExternalNotificationInput, ExternalNotificationSettings,
+  IsbnLookupResult, Me, NewBook, Paged,
   ReturnedItem, CirculationError, MemberDetail, MemberFilter, MemberRow, MemberUpdate, NewMember,
   ScanResult, SetupRequest, SetupStatus, TodayReport, WorkDetail, WorkListItem,
   FileInfo, ReadingItem, ReadingProgressDto, WorkUpdate, CopyUpdate, LibrarySettings, OverviewReport, OverdueRow, HoldDto, MyCirculation, MyBook, Goal, Review, BorrowerRow, OpenLoan, ReadingStatus,
@@ -28,7 +30,10 @@ export function useLogout() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api.post<void>('/auth/logout'),
-    onSuccess: () => qc.clear(),
+    onSuccess: () => {
+      qc.clear()
+      void clearOfflineBooks()
+    },
   })
 }
 
@@ -243,9 +248,53 @@ export function useSaveSettings() {
       qc.invalidateQueries({ queryKey: ['settings'] })
       qc.invalidateQueries({ queryKey: ['me'] })
       qc.invalidateQueries({ queryKey: ['setup'] })
+      qc.invalidateQueries({ queryKey: ['branding'] })
     },
   })
 }
+
+export const useBranding = () =>
+  useQuery({ queryKey: ['branding'], queryFn: () => api.get<BrandingInfo>('/branding'), staleTime: 60_000 })
+
+export function useUploadLogo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (file: File) => upload('/settings/logo', file),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['branding'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
+      qc.invalidateQueries({ queryKey: ['setup'] })
+    },
+  })
+}
+
+export function useDeleteLogo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.del<void>('/settings/logo'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['branding'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
+      qc.invalidateQueries({ queryKey: ['setup'] })
+    },
+  })
+}
+
+export const useExternalNotifications = () =>
+  useQuery({ queryKey: ['settings', 'notifications'], queryFn: () => api.get<ExternalNotificationSettings>('/settings/notifications') })
+
+export function useSaveExternalNotifications() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ExternalNotificationInput) => api.put<void>('/settings/notifications', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['settings', 'notifications'] }),
+  })
+}
+
+export const useTestExternalNotification = () =>
+  useMutation({
+    mutationFn: (body: { channel: 'smtp' | 'webhook'; toEmail?: string }) => api.post<void>('/settings/notifications/test', body),
+  })
 
 // ── Raporlar ────────────────────────────────────────────────────────────────
 

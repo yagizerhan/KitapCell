@@ -17,15 +17,16 @@ Aynı Wi-Fi'deki herkes tarayıcıdan bağlanır; telefona ayrıca uygulama kurm
 
 ### Katalog
 - ISBN ile ekleme: barkod okuyucu ya da **telefon kamerası**; bilgi ve kapak Open Library / Google Books'tan
-- ISBN listesiyle toplu ekleme, **e-kitap dosyasından kitap** (ad, yazar, seri, konu ve kapak dosyanın içinden)
+- ISBN listesiyle toplu ekleme, **e-kitap dosyasından kitap** (EPUB, FB2, PDF ve CBZ dosyalarından ad, yazar, seri, konu ve kapak otomatik okunur)
 - **İzlenen klasör:** veri klasöründeki `ice-aktar` klasörüne bırakılan e-kitaplar dakikada bir kataloğa eklenir
 - Seri ve sırası, etiketler, kategoriler, yazar sayfaları, toplu düzenleme
-- Türkçe harflere duyarsız arama ("kurk" → Kürk Mantolu Madonna), sıralama, filtreler
+- Türkçe harflere duyarsız **FTS5 tam metin arama** ("kurk" → Kürk Mantolu Madonna; açıklamalarda da arar), sıralama, filtreler
 - Kopya yönetimi, Code 128 barkod etiketleri, raf sayımı, CSV dışa aktarma
 - "Bunu okuyanlar şunları da okudu", aynı yazarın ve serinin diğer kitapları
 
 ### E-kitap okuyucu
 - **EPUB, PDF, MOBI/AZW3, FB2, CBZ (çizgi roman)** tarayıcıda; kurulum gerekmez
+- **Çevrimdışı okuma:** E-kitapları cihaz önbelleğine kaydetme; internetsiz okuyup bağlantı gelince ilerlemeyi eşitleme
 - Kaldığın yer cihazlar arasında eşitlenir; **KOReader** ile de (Kobo, Kindle, PocketBook, Android)
 - İçindekiler, yer imi, beş renkte vurgu ve not, kitap içinde arama, TDK sözlüğünde bak
 - Açık / sepya / koyu tema, yazı tipi, boyut, satır aralığı, kenar boşluğu, sayfa sayfa ya da kaydırarak
@@ -41,8 +42,19 @@ Aynı Wi-Fi'deki herkes tarayıcıdan bağlanır; telefona ayrıca uygulama kurm
 
 ### Bildirimler ve okuma akışı
 - Bildirim zili: iade yaklaştı, iade geçti, ayırttığın kitap hazır, okuduğun seriden yeni kitap, okumak istediğin kitap rafta
+- İsteğe bağlı **harici bildirim kanalları**: SMTP e-posta ve HMAC imzalı Webhook (Discord, Telegram vb.)
 - Takip ettiğin okurlar başladı, bitirdi, puan verdi, yorum yazdı; beğeni ve yorumlar
 - Her bildirim türü kapatılabilir; herkes kendi etkinliğini gizleyebilir; kütüphane sosyal özellikleri tamamen kapatabilir
+
+### P2P Ortak Kütüphaneler ve Taşınabilir Sosyal Kimlik
+- Merkezi sunucu olmadan ortak anahtarlı (`KCP2P-1-…`) topluluk, okul veya arkadaş kütüphane ağları ([mimari ve yol haritası](docs/P2P_ARCHITECTURE.md))
+- Yönetici davet kodu üretirken izinleri belirler (katalog, dosya indirme, sosyal paylaşım, kitap ekleme, yönetici) ve kod kriptografik olarak imzalanır
+- Ağa katılındığında kitap listesi, yazar/seri bilgileri ve sosyal kayıtlar anında eşitlenir; e-kitap dosyaları isteğe bağlı indirilir veya "Tümünü çevrimdışı tut" ile toplu yedeklenir
+- Taşınabilir okur profili (ECDSA P-256 kimliği) cihazda kalır; kullanıcı kitap dosyası paylaşmak zorunda olmadan tüm bağlı ağlarda puan, yorum ve okuma durumuyla görünür
+- Aynı Wi-Fi / okul ağındaki KitapCell düğümleri UDP multicast ile sunucusuz birbirini bulur
+
+### Özelleştirme
+- Ayarlar'dan **kurum logosu** yükleme (menü, giriş ekranı ve yazdırılabilir üye kartlarında görünür) ve **6 vurgu rengi** seçimi
 
 ### Ödünç (kurum profili)
 - Barkodlu ödünç masası: üye kartı okut, kitapları okut, ver; iade tek okutmayla
@@ -123,8 +135,11 @@ dotnet run -c Release --project server/src/KitapCell.Server --urls http://0.0.0.
 | `Urls` / `ASPNETCORE_URLS` / `--urls` | — | Dinlenen adresi dışarıdan sabitler (Docker, servis) |
 | `KitapCell__DataDir` | Windows: `%LOCALAPPDATA%\KitapCell`, Docker: `/data` | Veri klasörü |
 | `KitapCell__BehindProxy` | `false` | Ters vekil arkasında `X-Forwarded-*` başlıklarına güven |
+| `KitapCell__TrustedProxies` | `—` | Güvenilen ters vekil IP adresleri (`KitapCell__TrustedProxies__0=172.18.0.2`) |
+| `KitapCell__TrustedNetworks` | `—` | Güvenilen ters vekil CIDR ağları (`KitapCell__TrustedNetworks__0=172.16.0.0/12`) |
+| `KitapCell__EnableOpenApi` | `false` | Production ortamında `/openapi/v1.json` çıktısını aç |
 
-Veri klasöründe: `kitapcell.db` (veritabanı), `covers/`, `files/` (e-kitaplar), `backups/`, `ice-aktar/` (izlenen klasör), `keys/` (oturum anahtarları).
+Veri klasöründe: `kitapcell.db` (veritabanı), `covers/`, `files/` (e-kitaplar), `branding/` (logo), `backups/`, `ice-aktar/` (izlenen klasör), `keys/` (oturum anahtarları).
 
 ## Yedekleme ve güncelleme
 
@@ -172,8 +187,8 @@ cd web && npx tsc -b && npm run lint && npm test   # web denetimleri
 Paketleme:
 
 ```powershell
-./build/publish.ps1 -Version 1.0.0                 # publish/win-x64: KitapCell.exe + KitapCell.Server.exe (self-contained)
-iscc /DAppVersion=1.0.0 installer/KitapCell.iss    # publish/KitapCell-1.0.0-setup.exe (Inno Setup 6)
+./build/publish.ps1 -Version 1.2.0                 # publish/win-x64: KitapCell.exe + KitapCell.Server.exe (self-contained)
+iscc /DAppVersion=1.2.0 installer/KitapCell.iss    # publish/KitapCell-1.2.0-setup.exe (Inno Setup 6)
 docker build -t kitapcell .                        # sunucu imajı
 ```
 

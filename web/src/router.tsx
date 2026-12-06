@@ -36,6 +36,8 @@ const Inventory = lazyRouteComponent(() => import('./pages/Inventory'), 'Invento
 const BulkAdd = lazyRouteComponent(() => import('./pages/BulkAdd'), 'BulkAdd')
 const Stats = lazyRouteComponent(() => import('./pages/Stats'), 'Stats')
 const LibraryImport = lazyRouteComponent(() => import('./pages/LibraryImport'), 'LibraryImport')
+const SharedLibraries = lazyRouteComponent(() => import('./pages/SharedLibraries'), 'SharedLibraries')
+const Preferences = lazyRouteComponent(() => import('./pages/Preferences'), 'Preferences')
 
 const rootRoute = createRootRoute({ component: Outlet })
 
@@ -60,9 +62,11 @@ const routeTree = rootRoute.addChildren([
     createRoute({ getParentRoute: () => appRoute, path: '/listeler', component: Lists }),
     createRoute({ getParentRoute: () => appRoute, path: '/liste/$id', component: ListDetail }),
     createRoute({ getParentRoute: () => appRoute, path: '/notlarim', component: MyNotes }),
+    createRoute({ getParentRoute: () => appRoute, path: '/tercihler', component: Preferences }),
     createRoute({ getParentRoute: () => appRoute, path: '/yazar/$id', component: AuthorPage }),
     createRoute({ getParentRoute: () => appRoute, path: '/bildirimler', component: Notifications }),
     createRoute({ getParentRoute: () => appRoute, path: '/akis', component: Feed }),
+    createRoute({ getParentRoute: () => appRoute, path: '/aglar', component: SharedLibraries }),
     createRoute({ getParentRoute: () => appRoute, path: '/okur/$id', component: ProfilePage }),
     createRoute({ getParentRoute: () => appRoute, path: '/sifre', component: () => <ChangePassword /> }),
     createRoute({ getParentRoute: () => appRoute, path: '/raporlar', component: Reports }),

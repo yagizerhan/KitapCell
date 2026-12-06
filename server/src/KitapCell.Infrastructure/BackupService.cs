@@ -18,8 +18,10 @@ public sealed record BackupInfo(string Name, long SizeBytes, DateTimeOffset Crea
 public sealed class BackupService(DataDirectory dir, TimeProvider clock)
 {
     public const string ManifestName = "kitapcell-backup.json";
+    public const long MaxRestoreBytes = 10L * 1024 * 1024 * 1024;
+    public const int MaxRestoreEntries = 100_000;
     private const string DbEntry = "kitapcell.db";
-    private static readonly string[] Folders = ["covers", "files", "avatars"];
+    private static readonly string[] Folders = ["covers", "files", "avatars", "branding"];
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public string PendingRestoreDir => Path.Combine(dir.Root, "restore-pending");
@@ -117,7 +119,7 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
     /// <summary>
     /// Yüklenen yedeği doğrular ve bekleyen geri yükleme olarak açar. Geçersizse <see cref="InvalidDataException"/>.
     /// </summary>
-    public async Task StageRestoreAsync(Stream zipStream, CancellationToken ct = default)
+    public async Task StageRestoreAsync(Stream zipStream, CancellationToken ct = default, long maxTotalBytes = MaxRestoreBytes)
     {
         var staging = PendingRestoreDir + ".tmp";
         if (Directory.Exists(staging)) Directory.Delete(staging, true);
@@ -129,8 +131,13 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
                 throw Fail("Bu dosya bir KitapCell yedeği değil.");
 
             var stagingRoot = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+            var entryCount = 0;
+            long totalBytes = 0;
+            var buffer = new byte[81920];
             foreach (var entry in zip.Entries)
             {
+                if (++entryCount > MaxRestoreEntries)
+                    throw Fail("Yedekte çok fazla dosya var.");
                 if (entry.FullName.EndsWith('/')) continue;
                 var allowed = entry.FullName == ManifestName || entry.FullName == DbEntry
                               || Folders.Any(f => entry.FullName.StartsWith(f + "/", StringComparison.Ordinal));
@@ -142,7 +149,14 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 await using var src = entry.Open();
                 await using var dst = File.Create(dest);
-                await src.CopyToAsync(dst, ct);
+                int read;
+                while ((read = await src.ReadAsync(buffer, ct)) > 0)
+                {
+                    totalBytes += read;
+                    if (totalBytes > maxTotalBytes)
+                        throw Fail("Yedek dosyası izin verilen boyut sınırını aşıyor.");
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
             }
 
             // Veritabanı gerçekten açılabiliyor mu?
@@ -193,7 +207,16 @@ public sealed class BackupService(DataDirectory dir, TimeProvider clock)
         }
         File.Move(Path.Combine(pending, DbEntry), dir.DatabasePath);
         Directory.Delete(pending, true);
+        PruneBeforeRestore(dir, keep: 3);
         return true;
+    }
+
+    private static void PruneBeforeRestore(DataDirectory dir, int keep)
+    {
+        foreach (var old in new DirectoryInfo(dir.Backups).EnumerateDirectories("before-restore-*")
+            .OrderByDescending(d => d.Name, StringComparer.Ordinal)
+            .Skip(keep))
+            TryDeleteDir(old.FullName);
     }
 
     private const string OwnMessage = "kitapcell";

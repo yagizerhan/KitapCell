@@ -4,9 +4,12 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCategories, useCreateCategory, useDeleteCategory, useSaveSettings, useSettings, useUpdateCategory } from '../api/hooks'
 import type { GuestAccess, LibrarySettings, LoanPolicy } from '../api/types'
+import { ACCENT_OPTIONS, applyAccent } from '../components/theme'
 import { Button, Card, Field, PageTitle, inputClass } from '../components/ui'
 import { BackupSection } from './settings/BackupSection'
 import { AuditSection } from './settings/AuditSection'
+import { BrandingSection } from './settings/BrandingSection'
+import { ExternalNotificationsSection } from './settings/ExternalNotificationsSection'
 import { NetworkSection } from './settings/NetworkSection'
 
 const guestLabels: Record<GuestAccess, string> = {
@@ -23,7 +26,9 @@ export function Settings() {
       {settings.isPending && <p className="text-muted">Yükleniyor…</p>}
       {settings.isError && <p className="text-warn">Ayarlar yüklenemedi: {settings.error.message}</p>}
       {settings.data && <GeneralForm initial={settings.data} />}
+      <BrandingSection />
       <Categories />
+      <ExternalNotificationsSection />
       <NetworkSection />
       <BackupSection />
       <AuditSection />
@@ -86,6 +91,26 @@ function GeneralForm({ initial }: { initial: LibrarySettings }) {
               <option value="personal">Kişisel kütüphane (raflar, okuma durumu, kime verdim)</option>
             </select>
           </Field>
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] font-medium text-ink-2">Vurgu rengi</span>
+          <div className="flex flex-wrap gap-2">
+            {ACCENT_OPTIONS.map((a) => {
+              const active = (form.accent ?? 'blue') === a.id
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setForm({ ...form, accent: a.id }); applyAccent(a.id) }}
+                  className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium ${active ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line-strong bg-surface text-ink hover:bg-subtle'}`}
+                >
+                  <span aria-hidden className="size-3.5 rounded-full" style={{ background: a.color }} />
+                  {a.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1.5 text-[13px] font-medium text-ink-2">Misafir erişimi</legend>

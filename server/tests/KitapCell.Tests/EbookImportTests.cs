@@ -153,6 +153,125 @@ public sealed class EbookImportTests : IDisposable
         Assert.Equal("Semaver", (await _db.Works.SingleAsync()).Title);
     }
 
+    [Fact]
+    public async Task Epub_with_duplicate_refines_does_not_crash()
+    {
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Text(string name, string body, CompressionLevel level = CompressionLevel.Optimal)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name, level).Open(), new UTF8Encoding(false));
+                w.Write(body);
+            }
+            Text("mimetype", "application/epub+zip", CompressionLevel.NoCompression);
+            Text("META-INF/container.xml", """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""");
+            Text("content.opf", """
+                <?xml version="1.0" encoding="utf-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>Çift Rol Kitap</dc:title>
+                    <dc:creator id="c1">Yazar Bir</dc:creator>
+                    <meta refines="#c1" property="role">aut</meta>
+                    <meta refines="#c1" property="role">edt</meta>
+                  </metadata>
+                  <manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest>
+                  <spine><itemref idref="c"/></spine>
+                </package>
+                """);
+        }
+        ms.Position = 0;
+        var res = await _sut.ImportAsync(ms, "cift.epub");
+        Assert.Equal(EbookImportStatus.Created, res.Status);
+        Assert.Equal("Çift Rol Kitap", res.Title);
+    }
+
+    [Fact]
+    public async Task Fb2_parses_decimal_sequence_index_regardless_of_culture()
+    {
+        var prev = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            var fb2 = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+                  <description>
+                    <title-info>
+                      <genre>sf</genre>
+                      <author><first-name>Ahmet</first-name><last-name>Ümit</last-name></author>
+                      <book-title>Ara Kitap</book-title>
+                      <sequence name="Polisiye Seri" number="1.5"/>
+                    </title-info>
+                  </description>
+                  <body><section><p>Metin</p></section></body>
+                </FictionBook>
+                """;
+            var res = await _sut.ImportAsync(new MemoryStream(Encoding.UTF8.GetBytes(fb2)), "ara.fb2");
+            Assert.Equal(EbookImportStatus.Created, res.Status);
+            var work = await _db.Works.SingleAsync(w => w.Id == res.WorkId);
+            Assert.Equal(1.5m, work.SeriesIndex);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = prev;
+        }
+    }
+
+    [Fact]
+    public async Task Cbz_reads_comic_info_and_first_image_as_cover()
+    {
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var w = new StreamWriter(zip.CreateEntry("ComicInfo.xml").Open(), new UTF8Encoding(false)))
+                w.Write("""
+                    <ComicInfo>
+                      <Title>Uzay Macerası</Title>
+                      <Writer>Ali Yazar</Writer>
+                      <Series>Galaksi</Series>
+                      <Number>3</Number>
+                      <Year>2022</Year>
+                      <Genre>Bilim Kurgu, Macera</Genre>
+                    </ComicInfo>
+                    """);
+            using (var s = zip.CreateEntry("001.jpg").Open()) s.Write(Jpeg());
+        }
+        ms.Position = 0;
+        var res = await _sut.ImportAsync(ms, "cizgi.cbz");
+        Assert.Equal(EbookImportStatus.Created, res.Status);
+        var work = await _db.Works.Include(w => w.Series).Include(w => w.Editions).SingleAsync(w => w.Id == res.WorkId);
+        Assert.Equal("Uzay Macerası", work.Title);
+        Assert.Equal("Ali Yazar", work.AuthorNames);
+        Assert.Equal("Galaksi", work.Series!.Name);
+        Assert.Equal(3m, work.SeriesIndex);
+        Assert.NotNull(work.Editions[0].CoverPath);
+    }
+
+    [Fact]
+    public async Task Pdf_reads_metadata_and_embedded_jpeg_cover()
+    {
+        var jpg = Jpeg();
+        var head = Encoding.Latin1.GetBytes(
+            "%PDF-1.4\n" +
+            "1 0 obj << /Title (PDF Roman) /Author (Deneme Yazar) /CreationDate (D:20210501120000Z) >> endobj\n" +
+            $"2 0 obj << /Type /XObject /Subtype /Image /Width 300 /Height 450 /Filter /DCTDecode /Length {jpg.Length} >>\nstream\n");
+        var tail = Encoding.Latin1.GetBytes("\nendstream\nendobj\n%%EOF");
+        var pdf = new MemoryStream();
+        pdf.Write(head);
+        pdf.Write(jpg);
+        pdf.Write(tail);
+        pdf.Position = 0;
+
+        var res = await _sut.ImportAsync(pdf, "ham-dosya.pdf");
+        Assert.Equal(EbookImportStatus.Created, res.Status);
+        var work = await _db.Works.Include(w => w.Editions).SingleAsync(w => w.Id == res.WorkId);
+        Assert.Equal("PDF Roman", work.Title);
+        Assert.Equal("Deneme Yazar", work.AuthorNames);
+        Assert.Equal(2021, work.FirstPublishedYear);
+        Assert.NotNull(work.Editions[0].CoverPath);
+    }
+
     public void Dispose()
     {
         _db.Dispose();

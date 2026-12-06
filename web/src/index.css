@@ -49,6 +49,52 @@
   color-scheme: light;
 }
 
+/* Zengin renk temaları (Ayarlar → Görünüm & İlk Kurulum) */
+.dark[data-accent="emerald"] {
+  --bg: #0D1412; --surface: #141E1B; --border: #22322D; --border-strong: #2F453E; --subtle: #1A2824;
+  --accent: #1F9D76; --accent-text: #7BE0BC; --accent-soft: #132C25;
+}
+.light[data-accent="emerald"] {
+  --bg: #F3F8F6; --surface: #FFFFFF; --border: #DCE9E3; --border-strong: #C6DCD3; --subtle: #E7F2EE;
+  --accent: #147D5B; --accent-text: #0D5B42; --accent-soft: #E1F5ED;
+}
+
+.dark[data-accent="teal"] {
+  --bg: #0D1316; --surface: #141D22; --border: #223038; --border-strong: #30444F; --subtle: #1B272E;
+  --accent: #1E94A3; --accent-text: #79DCE8; --accent-soft: #132A30;
+}
+.light[data-accent="teal"] {
+  --bg: #F2F8FA; --surface: #FFFFFF; --border: #D9E8EE; --border-strong: #C3DCE5; --subtle: #E5F1F5;
+  --accent: #0E7482; --accent-text: #0A535E; --accent-soft: #E0F3F6;
+}
+
+.dark[data-accent="amber"] {
+  --bg: #16120E; --surface: #201A14; --border: #332920; --border-strong: #473A2D; --subtle: #2A221A;
+  --accent: #D9822B; --accent-text: #F7BE7C; --accent-soft: #332210;
+}
+.light[data-accent="amber"] {
+  --bg: #FAF6EE; --surface: #FFFDF8; --border: #EAE0CF; --border-strong: #DACBB4; --subtle: #F2EBD9;
+  --accent: #B45E0A; --accent-text: #844306; --accent-soft: #FCF0E1;
+}
+
+.dark[data-accent="rose"] {
+  --bg: #150F12; --surface: #1F161A; --border: #33232A; --border-strong: #47313B; --subtle: #2A1E24;
+  --accent: #D44F6E; --accent-text: #F7A3B5; --accent-soft: #341822;
+}
+.light[data-accent="rose"] {
+  --bg: #FBF5F7; --surface: #FFFFFF; --border: #EEDCE2; --border-strong: #E1C5CE; --subtle: #F5E8ED;
+  --accent: #BA2D52; --accent-text: #8C1D3A; --accent-soft: #FCE8EE;
+}
+
+.dark[data-accent="violet"] {
+  --bg: #110F18; --surface: #1A1724; --border: #2B263B; --border-strong: #3E3754; --subtle: #231F31;
+  --accent: #7A5AF8; --accent-text: #BFB0FF; --accent-soft: #231D40;
+}
+.light[data-accent="violet"] {
+  --bg: #F6F5FC; --surface: #FFFFFF; --border: #E4E0F3; --border-strong: #D2CBEB; --subtle: #ECE9F8;
+  --accent: #6342D8; --accent-text: #492BA8; --accent-soft: #EFEBFD;
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

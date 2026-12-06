@@ -1,9 +1,11 @@
 // KitapCell service worker: uygulama kabuğunu önbellekte tutar; sunucuya ulaşılamasa da arayüz açılır.
 // - /assets/* (adı içerik özetli, değişmez): önce önbellek
 // - sayfa gezinmesi: önce ağ, olmazsa önbellekteki index.html
-// - /api ve diğer her şey: hiç önbelleğe alınmaz (veri hep sunucudan; kişisel veri cihazda birikmesin)
+// - /api/v1/files/*/content: önce ağ, ağ yoksa kullanıcının çevrimdışı kaydettiği kitaplar (BOOKS_CACHE)
+// - diğer /api istekleri: hiç önbelleğe alınmaz (kişisel veri cihazda birikmesin)
 // Yeni index.html gelince, artık kullanılmayan eski paket dosyaları önbellekten silinir.
 const CACHE = 'kitapcell-shell-v1'
+const BOOKS_CACHE = 'kitapcell-books-v1'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/favicon.svg'])).then(() => self.skipWaiting()))
@@ -11,7 +13,9 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key)
+    for (const key of await caches.keys()) {
+      if (key !== CACHE && key !== BOOKS_CACHE) await caches.delete(key)
+    }
     await self.clients.claim()
   })())
 })
@@ -42,6 +46,18 @@ self.addEventListener('fetch', (event) => {
       const res = await fetch(req)
       if (res.ok) await cache.put(req, res.clone())
       return res
+    })())
+    return
+  }
+
+  if (url.pathname.startsWith('/api/v1/files/') && url.pathname.endsWith('/content')) {
+    event.respondWith((async () => {
+      try {
+        return await fetch(req)
+      } catch {
+        const cache = await caches.open(BOOKS_CACHE)
+        return (await cache.match(req)) ?? Response.error()
+      }
     })())
     return
   }

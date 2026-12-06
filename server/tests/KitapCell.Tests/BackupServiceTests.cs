@@ -103,6 +103,41 @@ public sealed class BackupServiceTests : IDisposable
         Assert.Null(_sut.Resolve("baska.zip"));
     }
 
+    [Fact]
+    public async Task Rejects_restore_exceeding_total_uncompressed_limit()
+    {
+        await SeedAsync("X");
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            zip.CreateEntry(BackupService.ManifestName);
+            zip.CreateEntryFromFile(_dir.DatabasePath, "kitapcell.db");
+            using var w = new StreamWriter(zip.CreateEntry("covers/big.jpg").Open());
+            w.Write(new string('A', 4096));
+        }
+        ms.Position = 0;
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => _sut.StageRestoreAsync(ms, CancellationToken.None, maxTotalBytes: 1024));
+        Assert.Equal("Yedek dosyası izin verilen boyut sınırını aşıyor.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Prunes_old_before_restore_directories_keeping_latest_three()
+    {
+        await SeedAsync("İlk");
+        var backup = await _sut.CreateAsync();
+        foreach (var stamp in new[] { "20260101-000001", "20260101-000002", "20260101-000003" })
+            Directory.CreateDirectory(Path.Combine(_dir.Backups, $"before-restore-{stamp}"));
+
+        await using (var zip = File.OpenRead(_sut.Resolve(backup.Name)!))
+            await _sut.StageRestoreAsync(zip);
+        SqliteConnection.ClearAllPools();
+        Assert.True(BackupService.ApplyPendingRestore(_dir));
+
+        var remaining = Directory.GetDirectories(_dir.Backups, "before-restore-*");
+        Assert.Equal(3, remaining.Length);
+        Assert.False(Directory.Exists(Path.Combine(_dir.Backups, "before-restore-20260101-000001")));
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

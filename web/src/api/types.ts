@@ -10,6 +10,8 @@ export interface SetupStatus {
   isConfigured: boolean
   profile: LibraryProfile | null
   libraryName: string | null
+  accent?: string
+  hasLogo?: boolean
 }
 
 export interface SetupRequest {
@@ -30,6 +32,47 @@ export interface Me {
   profile: LibraryProfile
   libraryName: string
   socialEnabled: boolean
+  accent?: string
+  hasLogo?: boolean
+}
+
+export interface BrandingInfo {
+  libraryName: string
+  accent: string
+  hasLogo: boolean
+  logoStamp: string | null
+}
+
+export interface ExternalNotificationSettings {
+  smtpEnabled: boolean
+  smtpHost: string
+  smtpPort: number
+  smtpUseSsl: boolean
+  smtpUser: string | null
+  hasSmtpPassword: boolean
+  smtpFromEmail: string | null
+  smtpFromName: string | null
+  webhookEnabled: boolean
+  webhookUrl: string | null
+  hasWebhookSecret: boolean
+  enabledTypes: NotificationType[]
+}
+
+export interface ExternalNotificationInput {
+  smtpEnabled: boolean
+  smtpHost: string
+  smtpPort: number
+  smtpUseSsl: boolean
+  smtpUser: string | null
+  smtpPassword?: string | null
+  clearSmtpPassword?: boolean
+  smtpFromEmail: string | null
+  smtpFromName: string | null
+  webhookEnabled: boolean
+  webhookUrl: string | null
+  webhookSecret?: string | null
+  clearWebhookSecret?: boolean
+  enabledTypes: NotificationType[]
 }
 
 export interface Paged<T> {
@@ -554,6 +597,7 @@ export interface LibrarySettings {
   guestAccess: GuestAccess
   loanPolicy: LoanPolicy
   socialEnabled: boolean
+  accent?: string
 }
 
 export type NotificationType =

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Download, Highlighter, ListChecks, PieChart, Target, Upload } from 'lucide-react'
+import { BookOpenText, Download, Highlighter, ListChecks, PieChart, Target, Trash2, Upload, WifiOff } from 'lucide-react'
 import { coverUrl } from '../api/client'
+import { listOfflineBooks, removeBookOffline, type OfflineBookMeta } from '../lib/offlineBooks'
 import { useGoal, useMe, useMyBooks, useOpenLoans, useSetGoal } from '../api/hooks'
 import type { ReadingStatus } from '../api/types'
 import { Stars } from '../components/BookSocial'
@@ -9,7 +10,7 @@ import { statusLabels } from '../components/labels'
 import { ContinueReading } from '../components/ContinueReading'
 import { KoreaderCard } from '../components/KoreaderCard'
 import { GettingStarted } from '../components/GettingStarted'
-import { BookCover, Button, Card, PageTitle, Pill, inputClass } from '../components/ui'
+import { BookCover, Button, Card, PageTitle, Pill } from '../components/ui'
 
 const order: ReadingStatus[] = ['reading', 'wantToRead', 'read', 'abandoned']
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' })
@@ -46,6 +47,7 @@ export function MyLibrary() {
       </div>
 
       <ContinueReading />
+      <OfflineBooksCard />
 
       <div role="tablist" aria-label="Raf" className="flex flex-wrap gap-1.5">
         {order.map((s) => (
@@ -94,30 +96,155 @@ function GoalCard() {
   const [target, setTarget] = useState(12)
   const g = goal.data
   if (!g) return null
-  const pct = g.target ? Math.min(100, Math.round((g.read / g.target) * 100)) : 0
+
+  const hasTarget = Boolean(g.target && g.target > 0)
+  const pct = hasTarget ? Math.min(100, Math.round((g.read / g.target!) * 100)) : 0
+  const done = hasTarget && g.read >= g.target!
+  const remaining = hasTarget ? Math.max(0, g.target! - g.read) : 0
+
+  // Yılın kaçta kaçı geçti -> tempo karşılaştırması
+  const now = new Date()
+  const startOfYear = new Date(g.year, 0, 1)
+  const endOfYear = new Date(g.year + 1, 0, 1)
+  const yearFrac = Math.min(1, Math.max(0.05, (now.getTime() - startOfYear.getTime()) / (endOfYear.getTime() - startOfYear.getTime())))
+  const expectedByNow = hasTarget ? Math.floor(g.target! * yearFrac) : 0
+  const ahead = hasTarget && g.read >= expectedByNow
+  const monthsLeft = Math.max(1, 12 - now.getMonth())
+  const perMonth = remaining > 0 ? Math.max(1, Math.ceil(remaining / monthsLeft)) : 0
+
+  const radius = 42
+  const circumference = 2 * Math.PI * radius
+  const dashOffset = circumference * (1 - pct / 100)
+  const presets = [12, 24, 36, 50, 100]
 
   return (
-    <Card className="flex flex-col gap-3 p-5">
-      <div className="flex items-center gap-2">
-        <Target size={18} aria-hidden className="text-accent-ink" />
-        <h2 className="m-0 flex-1 text-base font-semibold">{g.year} okuma hedefi</h2>
-        {g.target && !editing && <button type="button" className="text-sm text-accent-ink" onClick={() => { setTarget(g.target!); setEditing(true) }}>Değiştir</button>}
+    <Card className="relative overflow-hidden bg-gradient-to-br from-surface via-surface to-accent-soft/35 p-5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+            <Target size={16} aria-hidden />
+          </span>
+          <div>
+            <h2 className="m-0 text-sm font-semibold text-ink">{g.year} Okuma Hedefi</h2>
+            <p className="m-0 text-[11px] text-muted">Yıllık okuma temponu takip et</p>
+          </div>
+        </div>
+        {hasTarget && !editing && (
+          <button
+            type="button"
+            onClick={() => { setTarget(g.target!); setEditing(true) }}
+            className="rounded-lg border border-line bg-surface/80 px-2.5 py-1 text-xs font-medium text-ink-2 transition hover:border-accent hover:text-accent-ink"
+          >
+            Hedefi düzenle
+          </button>
+        )}
       </div>
-      {g.target && !editing ? (
-        <>
-          <div className="flex items-baseline gap-2"><span className="text-3xl font-bold tabular-nums">{g.read}</span><span className="text-muted">/ {g.target} kitap</span></div>
-          <div className="h-2 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
-          <span className="text-xs text-muted">{g.read >= g.target ? 'Hedef tamam!' : `%${pct} · ${g.target - g.read} kitap kaldı`}</span>
-        </>
+
+      {hasTarget && !editing ? (
+        <div className="mt-4 flex flex-wrap items-center gap-5">
+          {/* Modern Dairesel İlerleme Halkası */}
+          <div className="relative flex size-[104px] shrink-0 items-center justify-center">
+            <svg className="size-full -rotate-90" viewBox="0 0 100 100" aria-hidden>
+              <circle cx="50" cy="50" r={radius} fill="none" stroke="var(--subtle)" strokeWidth="8" />
+              <circle
+                cx="50"
+                cy="50"
+                r={radius}
+                fill="none"
+                stroke={done ? 'var(--ok)' : 'var(--accent)'}
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+                className="transition-[stroke-dashoffset] duration-700 ease-out"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-bold tabular-nums leading-none text-ink">%{pct}</span>
+              <span className="mt-0.5 text-[10px] font-medium text-muted">{done ? 'Tamam!' : 'ilerleme'}</span>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-3xl font-bold tracking-tight tabular-nums text-ink">{g.read}</span>
+              <span className="text-sm font-medium text-muted">/ {g.target} kitap okundu</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {done ? (
+                <Pill tone="ok">Hedefine ulaştın!</Pill>
+              ) : ahead ? (
+                <Pill tone="ok">Planın önündesin</Pill>
+              ) : (
+                <Pill tone="accent">Ayda ~{perMonth} kitap ile yakalarsın</Pill>
+              )}
+              {!done && (
+                <span className="text-xs text-muted">{remaining} kitap kaldı</span>
+              )}
+            </div>
+          </div>
+        </div>
       ) : (
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); set.mutate({ year: g.year, target }, { onSuccess: () => setEditing(false) }) }}>
-          <span className="text-sm">Bu yıl</span>
-          <input type="number" min={1} max={1000} value={target} onChange={(e) => setTarget(Number(e.target.value))} className={`${inputClass} h-10 w-20 text-sm`} aria-label="Hedef kitap sayısı" />
-          <span className="text-sm">kitap okuyacağım.</span>
-          <Button type="submit" className="h-10 px-3" disabled={set.isPending}>Kaydet</Button>
+        <form
+          className="mt-4 flex flex-col gap-3.5"
+          onSubmit={(e) => { e.preventDefault(); set.mutate({ year: g.year, target }, { onSuccess: () => setEditing(false) }) }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted">Hızlı seç:</span>
+            {presets.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setTarget(n)}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold tabular-nums transition ${
+                  target === n ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-ink-2 hover:border-line-strong'
+                }`}
+              >
+                {n} kitap
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-xl border border-line-strong bg-surface p-1">
+              <button
+                type="button"
+                aria-label="Azalt"
+                onClick={() => setTarget((t) => Math.max(1, t - 1))}
+                className="flex size-8 items-center justify-center rounded-lg text-base font-bold text-ink-2 hover:bg-subtle"
+              >
+                −
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={target}
+                onChange={(e) => setTarget(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))}
+                className="w-16 bg-transparent text-center text-sm font-bold tabular-nums text-ink outline-none"
+                aria-label="Hedef kitap sayısı"
+              />
+              <button
+                type="button"
+                aria-label="Artır"
+                onClick={() => setTarget((t) => Math.min(1000, t + 1))}
+                className="flex size-8 items-center justify-center rounded-lg text-base font-bold text-ink-2 hover:bg-subtle"
+              >
+                +
+              </button>
+            </div>
+            <span className="text-xs text-muted">kitap / yıl</span>
+            <div className="ml-auto flex gap-2">
+              {hasTarget && (
+                <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setEditing(false)}>Vazgeç</Button>
+              )}
+              <Button type="submit" variant="primary" className="h-9 px-4 text-xs" disabled={set.isPending}>Hedefi kaydet</Button>
+            </div>
+          </div>
         </form>
       )}
-      {set.isError && <p role="alert" className="m-0 text-sm text-warn">{set.error.message}</p>}
+      {set.isError && <p role="alert" className="m-0 mt-2 text-sm text-warn">{set.error.message}</p>}
     </Card>
   )
 }
@@ -136,6 +263,42 @@ function LentOut() {
             <Link to="/kitap/$id" params={{ id: String(r.workId) }} className="min-w-0 flex-1 truncate">{r.title}</Link>
             <span className="text-ink-2">{r.borrower}</span>
             {r.overdue ? <Pill tone="warn">Gecikti</Pill> : <span className="text-xs text-muted">{dateFmt.format(new Date(r.loanedAt))}'den beri</span>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function OfflineBooksCard() {
+  const [books, setBooks] = useState<OfflineBookMeta[]>(listOfflineBooks)
+  if (books.length === 0) return null
+
+  return (
+    <Card className="flex flex-col gap-3 p-5">
+      <div className="flex items-center gap-2">
+        <WifiOff size={18} aria-hidden className="text-accent-ink" />
+        <h2 className="m-0 text-base font-semibold">Bu cihazda (Çevrimdışı) <span className="font-medium text-muted">· {books.length}</span></h2>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {books.map((b) => (
+          <li key={b.fileId} className="flex flex-wrap items-center gap-3 border-b border-line pb-2 last:border-0 last:pb-0">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{b.title}</div>
+              <div className="truncate text-xs text-muted">{b.authors.join(', ') || b.format.toUpperCase()}</div>
+            </div>
+            <Link to="/oku/$fileId" params={{ fileId: String(b.fileId) }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-semibold text-white no-underline">
+              <BookOpenText size={14} aria-hidden />Oku
+            </Link>
+            <button
+              type="button"
+              aria-label={`${b.title} çevrimdışı kaydını kaldır`}
+              onClick={() => void removeBookOffline(b.fileId).then(() => setBooks(listOfflineBooks()))}
+              className="flex size-8 items-center justify-center rounded-lg text-ink-2 hover:bg-subtle"
+            >
+              <Trash2 size={15} aria-hidden />
+            </button>
           </li>
         ))}
       </ul>

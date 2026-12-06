@@ -165,6 +165,32 @@ public sealed class CatalogServiceTests : IDisposable
         Assert.Equal(["KC-00002", "KC-00003"], codes);
     }
 
+    [Fact]
+    public async Task Bulk_update_assigns_series_and_tags_without_duplicates()
+    {
+        var a = await _sut.CreateAsync(Book("Kitap 1", null, 1, "X") with { Tags = ["eski", "ortak"] });
+        var b = await _sut.CreateAsync(Book("Kitap 2", null, 1, "X") with { Tags = ["ortak"] });
+        var c = await _sut.CreateAsync(Book("Kitap 3", null, 1, "X"));
+
+        var updated = await _sut.BulkUpdateAsync(new BulkWorkUpdate(
+            [a.WorkId, b.WorkId, c.WorkId],
+            AddTags: ["Yeni", "ortak"],
+            RemoveTags: ["ESKİ"],
+            Series: "Toplu Seri",
+            Language: "en"));
+
+        Assert.Equal(3, updated);
+        var works = await _db.Works.Include(w => w.Series).Include(w => w.Tags).ThenInclude(t => t.Tag).ToListAsync();
+        Assert.All(works, w =>
+        {
+            Assert.Equal("Toplu Seri", w.Series!.Name);
+            Assert.Equal("en", w.Language);
+            Assert.Contains(w.Tags, t => t.Tag!.NameKey == "yeni");
+            Assert.DoesNotContain(w.Tags, t => t.Tag!.NameKey == "eski");
+        });
+        Assert.Equal(1, await _db.Series.CountAsync(s => s.Name == "Toplu Seri"));
+    }
+
     public void Dispose()
     {
         _db.Dispose();

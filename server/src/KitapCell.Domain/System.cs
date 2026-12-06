@@ -80,3 +80,21 @@ public class AuditLog
     public string? Details { get; set; }
     public string? Ip { get; set; }
 }
+
+/// <summary>Opsiyonel harici bildirim kanalları (SMTP e-posta ve Webhook). Parolalar şifreli saklanır.</summary>
+public sealed record ExternalNotificationConfig
+{
+    public bool SmtpEnabled { get; init; }
+    public string SmtpHost { get; init; } = "";
+    public int SmtpPort { get; init; } = 587;
+    public bool SmtpUseSsl { get; init; } = true;
+    public string? SmtpUser { get; init; }
+    public string? SmtpPasswordEncrypted { get; init; }
+    public string? SmtpFromEmail { get; init; }
+    public string? SmtpFromName { get; init; }
+    public bool WebhookEnabled { get; init; }
+    public string? WebhookUrl { get; init; }
+    public string? WebhookSecretEncrypted { get; init; }
+    public NotificationType[] EnabledTypes { get; init; } =
+        [NotificationType.DueSoon, NotificationType.Overdue, NotificationType.HoldReady, NotificationType.FineAdded];
+}

@@ -33,8 +33,9 @@ public static class CirculationEndpoints
             SettingsStore settings, TimeProvider clock) =>
         {
             code = code.Trim();
+            var upper = code.ToUpperInvariant();
             var copy = await db.Copies.AsNoTracking().Include(c => c.Edition).ThenInclude(e => e!.Work)
-                .FirstOrDefaultAsync(c => c.Barcode == code);
+                .FirstOrDefaultAsync(c => c.Barcode == code || c.Barcode == upper);
             if (copy is not null)
                 return Results.Ok(new ScanResult("copy", null,
                     new ScannedCopy(copy.Id, copy.Barcode, copy.Edition!.Work!.Title, copy.Status, copy.Location)));
@@ -79,10 +80,13 @@ public static class CirculationEndpoints
                 var workId = await db.Editions.Where(e => e.Id == item.Loan.Copy!.EditionId).Select(e => e.WorkId).FirstAsync();
                 await activity.WantedAvailableAsync(workId);
             }
-            var titles = await db.Copies.AsNoTracking()
-                .Where(c => req.Barcodes.Contains(c.Barcode))
+            var lookup = req.Barcodes.Select(b => b.Trim()).Where(b => b.Length > 0)
+                .SelectMany(b => new[] { b, b.ToUpperInvariant() }).Distinct(StringComparer.Ordinal).ToList();
+            var titles = (await db.Copies.AsNoTracking()
+                .Where(c => lookup.Contains(c.Barcode))
                 .Select(c => new { c.Barcode, c.Edition!.Work!.Title })
-                .ToDictionaryAsync(x => x.Barcode, x => x.Title);
+                .ToListAsync())
+                .ToDictionary(x => x.Barcode, x => x.Title, StringComparer.OrdinalIgnoreCase);
             return Results.Ok(new
             {
                 returned = result.Items.Select(i => new ReturnedDto(i.Loan.Copy!.Barcode,

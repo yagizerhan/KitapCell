@@ -86,12 +86,9 @@ public static class OpdsEndpoints
         g.MapGet("/search", async (string? q, int? page, HttpContext http, KitapCellDbContext db, SettingsStore settings) =>
         {
             if (await Gate(http, settings) is { } denied) return denied;
-            var query = Digital(db);
-            foreach (var word in TextFold.Fold(q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var pattern = $"%{word}%";
-                query = query.Where(w => EF.Functions.Like(w.SearchText, pattern));
-            }
+            var query = FtsSearch.BuildQuery(q) is { } fts
+                ? db.SearchWorks(fts).Where(w => w.Editions.Any(e => e.Files.Any()))
+                : Digital(db);
             return await Acquisition(db, "urn:kitapcell:search", $"Arama: {q}", $"/opds/search?q={Uri.EscapeDataString(q ?? "")}",
                 query.OrderBy(w => w.Title), page ?? 1);
         });
@@ -249,7 +246,8 @@ internal static class BasicAuth
         if (Failures.TryGetValue(ip, out var f) && now - f.Since < Window && f.Count >= 10) return false;
 
         var db = http.RequestServices.GetRequiredService<KitapCellDbContext>();
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == login.ToLower() || u.MemberNo == login);
+        var loginLower = login.ToLowerInvariant();
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == loginLower || u.MemberNo == login);
         if (user is null || user.Status != UserStatus.Active || user.MustChangePassword)
         {
             Fail(ip, now);
@@ -274,6 +272,10 @@ internal static class BasicAuth
         return true;
     }
 
-    private static void Fail(string ip, DateTimeOffset now) =>
+    private static void Fail(string ip, DateTimeOffset now)
+    {
         Failures.AddOrUpdate(ip, (1, now), (_, old) => now - old.Since > Window ? (1, now) : (old.Count + 1, old.Since));
+        if (Failures.Count > 1000)
+            foreach (var kv in Failures.Where(kv => now - kv.Value.Since > Window)) Failures.TryRemove(kv.Key, out _);
+    }
 }
