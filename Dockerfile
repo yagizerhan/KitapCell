@@ -3,7 +3,7 @@
 #   docker run -p 8080:8080 -v kitapcell-data:/data kitapcell
 
 # Derleme aşamaları yapı makinesinin mimarisinde çalışır (öykünme yok); .NET çıktısı hedef mimari için üretilir.
-FROM --platform=$BUILDPLATFORM node:26-alpine AS web
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci

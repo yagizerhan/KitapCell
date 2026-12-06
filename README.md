@@ -1,5 +1,11 @@
 # KitapCell
 
+[![CI](https://github.com/yagizerhan/KitapCell/actions/workflows/ci.yml/badge.svg)](https://github.com/yagizerhan/KitapCell/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/yagizerhan/KitapCell?label=s%C3%BCr%C3%BCm)](https://github.com/yagizerhan/KitapCell/releases)
+[![License: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+![React 19](https://img.shields.io/badge/React-19-61DAFB)
+
 **Okul, kurum ve ev kütüphaneleri için ücretsiz ve açık kaynak kütüphane uygulaması.**
 Basılı kitapların kataloğu ve ödünç masası, e-kitap okuyucu, okuma takibi ve okurların birbirini takip ettiği
 bir okuma akışı tek uygulamada. Kendi bilgisayarında ya da sunucunda çalışır; verilerin sende kalır.
@@ -51,7 +57,7 @@ Aynı Wi-Fi'deki herkes tarayıcıdan bağlanır; telefona ayrıca uygulama kurm
 - Yönetici davet kodu üretirken izinleri belirler (katalog, dosya indirme, sosyal paylaşım, kitap ekleme, yönetici) ve kod kriptografik olarak imzalanır
 - Ağa katılındığında kitap listesi, yazar/seri bilgileri ve sosyal kayıtlar anında eşitlenir; e-kitap dosyaları isteğe bağlı indirilir veya "Tümünü çevrimdışı tut" ile toplu yedeklenir
 - Taşınabilir okur profili (ECDSA P-256 kimliği) cihazda kalır; kullanıcı kitap dosyası paylaşmak zorunda olmadan tüm bağlı ağlarda puan, yorum ve okuma durumuyla görünür
-- Aynı Wi-Fi / okul ağındaki KitapCell düğümleri UDP multicast ile sunucusuz birbirini bulur
+- Aynı Wi-Fi / okul ağındaki KitapCell düğümleri UDP multicast ile sunucusuz birbirini bulur; farklı ev ağları (CGNAT) için **AES-256-GCM uçtan uca şifreli kör WebSocket relay** tüneli ve ücretsiz Cloudflare Worker betiği ([tools/p2p-relay](tools/p2p-relay/README.md)) dahildir
 
 ### Özelleştirme
 - Ayarlar'dan **kurum logosu** yükleme (menü, giriş ekranı ve yazdırılabilir üye kartlarında görünür) ve **6 vurgu rengi** seçimi
@@ -206,7 +212,8 @@ KitapCell, bitirme projesi olarak yazılan [KitapCell v1](https://github.com/yag
 ## In English
 
 KitapCell is a free, open-source (MIT) library app for homes, schools and small institutions: a catalog with ISBN and
-e-book import, a barcode circulation desk with holds and overdue notices, an in-browser reader for EPUB, PDF, MOBI/AZW3,
-FB2 and CBZ with highlights and notes, KOReader progress sync and OPDS, reading tracking with Goodreads/StoryGraph import,
-and a reading feed with follows, likes and comments. It runs on your own computer (Windows installer) or server (Docker),
+e-book import plus SQLite FTS5 full-text search, a barcode circulation desk with holds and overdue notices, an in-browser
+reader for EPUB, PDF, MOBI/AZW3, FB2 and CBZ with highlights, notes and offline caching, KOReader progress sync and OPDS,
+reading tracking with Goodreads/StoryGraph import, a social reading feed, and serverless P2P shared libraries with
+AES-256-GCM E2EE relay for CGNAT traversal. It runs on your own computer (Windows installer) or server (Docker),
 keeps all data local, and is used from any browser on the local network. The user interface is in Turkish.
